@@ -246,7 +246,19 @@ def test_fit_and_calibration_chain(tmp_path):
     calibration_id = calibration.json()["id"]
     assert calibration.json()["status"] == "draft"
 
+    listed_calibrations = client.get(
+        "/v1/calibration-records", params={"parameter_id": parameter_id}
+    )
+    assert listed_calibrations.status_code == 200, listed_calibrations.text
+    assert [item["id"] for item in listed_calibrations.json()["items"]] == [
+        calibration_id
+    ]
+
     approved = client.post(f"/v1/calibration-records/{calibration_id}/approve")
     assert approved.status_code == 200
     assert approved.json()["status"] == "approved"
     assert approved.json()["approved_by"] == "USR-SYSTEM"
+    assert client.get(
+        "/v1/calibration-records",
+        params={"parameter_id": parameter_id, "status": "approved"},
+    ).json()["items"][0]["approved_by"] == "USR-SYSTEM"

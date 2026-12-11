@@ -4987,6 +4987,32 @@ def create_v2_app(
             "fit_status": fit.status,
         }
 
+    @app.get("/v1/calibration-records")
+    def list_calibrations(
+        parameter_id: str | None = None,
+        target_object_id: str | None = None,
+        status: str | None = None,
+        session: Session = Depends(_db),
+    ):
+        statement = select(m.CalibrationRecord)
+        if parameter_id is not None:
+            statement = statement.where(
+                m.CalibrationRecord.parameter_id == parameter_id
+            )
+        if target_object_id is not None:
+            statement = statement.where(
+                m.CalibrationRecord.target_object_id == target_object_id
+            )
+        if status is not None:
+            statement = statement.where(m.CalibrationRecord.status == status)
+        records = session.scalars(
+            statement.order_by(
+                m.CalibrationRecord.created_at.desc(),
+                m.CalibrationRecord.id,
+            )
+        ).all()
+        return {"items": [_calibration_payload(record) for record in records]}
+
     @app.post("/v1/calibration-records", status_code=201)
     def create_calibration(
         payload: CalibrationCreate, session: Session = Depends(_db)

@@ -573,6 +573,26 @@ def main() -> None:
                 page.wait_for_function(
                     "document.getElementById('parameter-detail').textContent.includes('已确认')"
                 )
+                page.fill(
+                    '#parameter-detail form[data-action="create-calibration"] input[name="previous_value"]',
+                    "4.7",
+                )
+                page.fill(
+                    '#parameter-detail form[data-action="create-calibration"] input[name="new_value"]',
+                    "4.8",
+                )
+                page.click(
+                    '#parameter-detail form[data-action="create-calibration"] button[type="submit"]'
+                )
+                page.wait_for_function(
+                    "document.getElementById('parameter-detail').textContent.includes('4.8')"
+                )
+                page.click(
+                    '#parameter-detail button[data-action="approve-calibration"]'
+                )
+                page.wait_for_function(
+                    "document.getElementById('parameter-detail').textContent.includes('approved')"
+                )
 
                 page.click('[data-view="master"]')
                 page.wait_for_selector("[data-configuration]")

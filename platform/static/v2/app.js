@@ -1624,6 +1624,7 @@
   };
 
   async function loadParameters() {
+    await ensureObjects();
     const data = await api(`/parameters?project_id=${encodeURIComponent(state.project)}`);
     state.parameters = data.items || [];
     $('parameter-count').textContent = `${state.parameters.length} 个`;
@@ -1651,8 +1652,12 @@
       node.classList.toggle('selected', node.dataset.parameter === id);
     });
     try {
-      const parameter = await api(`/parameters/${encodeURIComponent(id)}`);
+      const [parameter, calibrations] = await Promise.all([
+        api(`/parameters/${encodeURIComponent(id)}`),
+        api(`/calibration-records?parameter_id=${encodeURIComponent(id)}`)
+      ]);
       if (seq !== renderSeq.parameter) return;
+      const records = calibrations.items || [];
       const statusLabels = PARAMETER_STATUS_LABEL;
       const parts = [];
       parts.push(`<div class="row"><strong>${esc(parameter.symbol)} · ${esc(parameter.canonical_name)}</strong><span class="badge ${parameter.adjudication_status === 'confirmed' ? 'green' : parameter.adjudication_status === 'conflict' ? 'red' : 'orange'}">${esc(statusLabels[parameter.adjudication_status] || parameter.adjudication_status)}</span></div>`);
@@ -1673,6 +1678,25 @@
           </select></div>
           <div class="field"><label>说明</label><input name="note" maxlength="2000"></div>
           <div class="actions"><button type="submit" class="primary">提交裁决</button></div>
+        </form>`);
+
+      parts.push(`<h3>标定记录 (${records.length})</h3>`);
+      parts.push(records.length ? `<ul>${records.map((record) => `
+        <li>
+          <strong>${esc(record.target_object_id)}</strong> · ${esc(record.previous_value ?? '—')} → ${esc(record.new_value)} ${esc(record.unit)}
+          <span class="badge ${record.status === 'approved' ? 'green' : 'orange'}">${esc(record.status)}</span>
+          <div class="muted">${record.fit_id ? `拟合 ${esc(record.fit_id)}` : '未关联拟合'}${record.approved_by ? ` · 批准人 ${esc(record.approved_by)}` : ''}</div>
+          ${record.status === 'draft' ? `<div class="actions"><button type="button" data-action="approve-calibration" data-calibration="${esc(record.id)}">批准标定</button></div>` : ''}
+        </li>`).join('')}</ul>` : '<p class="muted">暂无标定记录。</p>');
+      parts.push(`
+        <form class="form" data-action="create-calibration" data-parameter="${esc(id)}">
+          <div class="field"><label>目标对象</label><select name="target_object_id">${objectOptions()}</select></div>
+          <div class="field"><label>拟合结果 ID</label><input name="fit_id" maxlength="80"></div>
+          <div class="field"><label>原值</label><input name="previous_value" type="number" step="any"></div>
+          <div class="field"><label>新值 *</label><input name="new_value" type="number" step="any" required></div>
+          <div class="field"><label>单位 *</label><input name="unit" required maxlength="40" value="${esc(parameter.canonical_unit)}"></div>
+          <div class="field"><label>条件 JSON</label><textarea name="condition">{}</textarea></div>
+          <div class="actions"><button type="submit">登记标定</button></div>
         </form>`);
       $('parameter-detail').innerHTML = parts.join('');
     } catch (error) {
@@ -1699,7 +1723,7 @@
   async function handleParameterSubmit(event) {
     const form = event.target;
     const action = form.dataset.action || form.id;
-    if (!['create-parameter-form', 'adjudicate-parameter'].includes(action)) return;
+    if (!['create-parameter-form', 'adjudicate-parameter', 'create-calibration'].includes(action)) return;
     event.preventDefault();
     const submit = form.querySelector('[type="submit"]');
     if (submit) submit.disabled = true;
@@ -1729,9 +1753,41 @@
         });
         await loadParameters();
         toast('参数裁决已提交。');
+      } else if (action === 'create-calibration') {
+        const values = Object.fromEntries(new FormData(form).entries());
+        let condition;
+        try {
+          condition = JSON.parse(values.condition || '{}');
+        } catch {
+          throw new Error('标定条件必须是合法 JSON');
+        }
+        const payload = {
+          target_object_id: values.target_object_id,
+          parameter_id: form.dataset.parameter,
+          new_value: Number(values.new_value),
+          unit: values.unit,
+          condition
+        };
+        if (values.fit_id) payload.fit_id = values.fit_id;
+        if (values.previous_value !== '') payload.previous_value = Number(values.previous_value);
+        await apiPost('/calibration-records', payload);
+        await loadParameters();
+        toast('标定记录已登记。');
       }
     } catch (error) {
       if (submit) submit.disabled = false;
+      toast(error.message, true);
+    }
+  }
+
+  async function handleParameterClick(event) {
+    const button = event.target.closest('[data-action="approve-calibration"]');
+    if (!button) return;
+    try {
+      await apiPost(`/calibration-records/${encodeURIComponent(button.dataset.calibration)}/approve`);
+      await loadParameters();
+      toast('标定记录已批准。');
+    } catch (error) {
       toast(error.message, true);
     }
   }
@@ -2337,6 +2393,7 @@
     if (event.target.closest('[data-cancel-parameter]')) $('new-parameter-form').innerHTML = '';
   });
   $('parameter-detail').addEventListener('submit', handleParameterSubmit);
+  $('parameter-detail').addEventListener('click', handleParameterClick);
 
   document.getElementById('measurement-detail').addEventListener('submit', handleMeasurementSubmit);
   document.getElementById('measurement-detail').addEventListener('click', handleMeasurementClick);
