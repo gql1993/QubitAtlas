@@ -2731,6 +2731,30 @@ def create_v2_app(
             "revision": _object_revision_payload(revision),
         }
 
+    @app.get("/v1/objects/{object_id}/children")
+    def get_object_children(object_id: str, session: Session = Depends(_db)):
+        obj = session.get(m.Object, object_id)
+        if obj is None:
+            raise HTTPException(status_code=404, detail="object not found")
+        children = session.scalars(
+            select(m.Object)
+            .where(m.Object.parent_id == object_id)
+            .order_by(m.Object.id)
+        ).all()
+        return {
+            "items": [
+                {
+                    "id": child.id,
+                    "name": child.name,
+                    "kind": child.kind,
+                    "level": child.level,
+                    "lifecycle_status": child.lifecycle_status,
+                    "current_revision_id": child.current_revision_id,
+                }
+                for child in children
+            ]
+        }
+
     @app.get("/v1/objects/{object_id}")
     def get_object(object_id: str, session: Session = Depends(_db)):
         obj = session.get(m.Object, object_id)

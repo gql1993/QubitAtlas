@@ -157,6 +157,17 @@ def _create_port(client, object_id, name, direction, unit="V"):
     return body["id"], current
 
 
+def test_object_children_endpoint(tmp_path):
+    client = _client(tmp_path)
+    children = client.get("/v1/objects/OBJ-Q1/children")
+    assert children.status_code == 200, children.text
+    assert [item["id"] for item in children.json()["items"]] == ["OBJ-SQUID"]
+    assert children.json()["items"][0]["level"] == 4
+
+    assert client.get("/v1/objects/OBJ-JJA/children").json()["items"] == []
+    assert client.get("/v1/objects/OBJ-MISSING/children").status_code == 404
+
+
 def test_model_contract_and_delivery_edge_overview(tmp_path):
     client = _client(tmp_path)
     contracts = client.get(
