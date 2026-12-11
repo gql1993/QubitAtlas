@@ -30,6 +30,28 @@ def _client(tmp_path):
     return TestClient(app), data
 
 
+def test_project_list_and_detail(tmp_path):
+    client, _ = _client(tmp_path)
+    listed = client.get("/v1/projects")
+    assert listed.status_code == 200, listed.text
+    items = listed.json()["items"]
+    assert [item["id"] for item in items] == ["PRJ-SQ01"]
+    project = items[0]
+    assert project["object_count"] == 15
+    assert project["drawing_count"] == 4
+    assert project["requirement_count"] == 1
+    assert project["configuration_count"] == 3
+
+    detail = client.get("/v1/projects/PRJ-SQ01")
+    assert detail.status_code == 200
+    assert detail.json() == project
+    assert client.get("/v1/projects/PRJ-MISSING").status_code == 404
+    assert (
+        client.get("/v1/projects", params={"status": "archived"}).json()["items"]
+        == []
+    )
+
+
 def test_health_and_golden_impact(tmp_path):
     client, data = _client(tmp_path)
     assert client.get("/v1/health").json()["status"] == "ok"

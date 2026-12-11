@@ -2063,6 +2063,47 @@ def create_v2_app(
     def health():
         return {"status": "ok", "version": "1.0.0"}
 
+    def _project_payload(session: Session, project: m.Project) -> dict[str, Any]:
+        def count(model: Any) -> int:
+            return int(
+                session.scalar(
+                    select(func.count())
+                    .select_from(model)
+                    .where(model.project_id == project.id)
+                )
+                or 0
+            )
+
+        return {
+            "id": project.id,
+            "code": project.code,
+            "name": project.name,
+            "status": project.status,
+            "object_count": count(m.Object),
+            "drawing_count": count(m.Drawing),
+            "requirement_count": count(m.Requirement),
+            "configuration_count": count(m.Configuration),
+        }
+
+    @app.get("/v1/projects")
+    def list_projects(
+        status: str | None = None, session: Session = Depends(_db)
+    ):
+        statement = select(m.Project)
+        if status is not None:
+            statement = statement.where(m.Project.status == status)
+        projects = session.scalars(statement.order_by(m.Project.id)).all()
+        return {
+            "items": [_project_payload(session, project) for project in projects]
+        }
+
+    @app.get("/v1/projects/{project_id}")
+    def get_project(project_id: str, session: Session = Depends(_db)):
+        project = session.get(m.Project, project_id)
+        if project is None:
+            raise HTTPException(status_code=404, detail="project not found")
+        return _project_payload(session, project)
+
     @app.get("/v1/objects")
     def list_objects(
         project_id: str,
