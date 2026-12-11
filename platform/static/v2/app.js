@@ -1426,7 +1426,7 @@
     return parts.join('');
   }
 
-  function renderMeasurement(detail) {
+  function renderMeasurement(detail, fits = []) {
     const parts = [];
     parts.push(`<div class="row"><strong>${esc(detail.kind)} · <code>${esc(detail.id)}</code></strong><span class="badge ${detail.status === 'verified' ? 'green' : 'orange'}">${esc(detail.status)}</span></div>`);
     parts.push(`<div class="row"><span>样品 / 对象</span><span>${esc(detail.sample_id)} · ${esc(detail.object_id)}</span></div>`);
@@ -1459,6 +1459,32 @@
         <div class="actions"><button type="submit" class="primary">保存条件</button></div>
       </form>`);
 
+    parts.push(`<h3>拟合结果 (${fits.length})</h3>`);
+    if (fits.length) {
+      parts.push(`<ul>${fits.map((fit) => `
+        <li>
+          <strong>${esc(fit.model_kind)}</strong>
+          <span class="badge ${fit.status === 'verified' ? 'green' : fit.status === 'rejected' ? 'red' : 'orange'}">${esc(fit.status)}</span>
+          <div class="muted">${esc(JSON.stringify(fit.parameters || {}))}</div>
+          ${fit.status === 'candidate' ? `
+            <form class="form" data-action="review-fit" data-fit="${esc(fit.id)}" data-measurement="${esc(detail.id)}">
+              <div class="field"><label>核验结论</label><select name="decision"><option value="accept">通过</option><option value="reject">退回</option></select></div>
+              <div class="field"><label>说明</label><input name="note" maxlength="2000"></div>
+              <div class="actions"><button type="submit">提交核验</button></div>
+            </form>` : ''}
+        </li>`).join('')}</ul>`);
+    } else {
+      parts.push('<p class="muted">暂无拟合结果。</p>');
+    }
+    parts.push(`
+      <form class="form" data-action="add-fit" data-measurement="${esc(detail.id)}">
+        <div class="field"><label>拟合模型 *</label><input name="model_kind" required maxlength="60" placeholder="resonator_fit"></div>
+        <div class="field"><label>参数 JSON</label><textarea name="parameters" placeholder='{"f01_GHz": 4.8}'></textarea></div>
+        <div class="field"><label>单位 JSON</label><textarea name="units" placeholder='{"f01_GHz": "GHz"}'></textarea></div>
+        <div class="field"><label>不确定度 JSON</label><textarea name="uncertainty">{}</textarea></div>
+        <div class="actions"><button type="submit">新增拟合</button></div>
+      </form>`);
+
     const comparison = state.comparison?.measurementId === detail.id
       ? state.comparison.data
       : null;
@@ -1482,8 +1508,13 @@
       node.classList.toggle('selected', node.dataset.measurement === id);
     });
     try {
-      const detail = await api(`/measurement-runs/${encodeURIComponent(id)}`);
-      $('measurement-detail').innerHTML = renderMeasurement(detail);
+      const [detail, fits] = await Promise.all([
+        api(`/measurement-runs/${encodeURIComponent(id)}`),
+        api(`/measurement-runs/${encodeURIComponent(id)}/fits`)
+      ]);
+      $('measurement-detail').innerHTML = renderMeasurement(
+        detail, fits.items || []
+      );
     } catch (error) {
       $('measurement-detail').innerHTML = `<p class="empty">${esc(error.message)}</p>`;
       toast(error.message, true);
@@ -1493,7 +1524,7 @@
   async function handleMeasurementSubmit(event) {
     const form = event.target;
     const action = form.dataset.action;
-    if (!['add-condition', 'map-comparison'].includes(action)) return;
+    if (!['add-condition', 'map-comparison', 'add-fit', 'review-fit'].includes(action)) return;
     event.preventDefault();
     const submit = form.querySelector('[type="submit"]');
     if (submit) submit.disabled = true;
@@ -1509,7 +1540,7 @@
           note: values.note || null
         });
         toast('测次条件已保存。');
-      } else {
+      } else if (action === 'map-comparison') {
         const payload = {
           temperature_offset_k: Number(values.temperature_offset_k || 0),
           power_offset_db: Number(values.power_offset_db || 0),
@@ -1522,6 +1553,28 @@
         );
         state.comparison = { measurementId, data };
         toast('映射后的对照已更新。');
+      } else if (action === 'add-fit') {
+        let parameters, units, uncertainty;
+        try {
+          parameters = JSON.parse(form.elements.parameters.value || '{}');
+          units = JSON.parse(form.elements.units.value || '{}');
+          uncertainty = JSON.parse(form.elements.uncertainty.value || '{}');
+        } catch {
+          throw new Error('拟合参数、单位与不确定度必须是合法 JSON');
+        }
+        await apiPost(`/measurement-runs/${encodeURIComponent(measurementId)}/fits`, {
+          model_kind: values.model_kind,
+          parameters,
+          units,
+          uncertainty
+        });
+        toast('拟合结果已登记，等待核验。');
+      } else if (action === 'review-fit') {
+        await apiPost(`/fit-results/${encodeURIComponent(form.dataset.fit)}/review`, {
+          decision: form.elements.decision.value,
+          note: form.elements.note.value
+        });
+        toast('拟合核验已提交。');
       }
       await showMeasurement(measurementId);
     } catch (error) {

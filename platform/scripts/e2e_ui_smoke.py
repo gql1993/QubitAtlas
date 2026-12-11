@@ -513,6 +513,31 @@ def main() -> None:
                 page.wait_for_function(
                     "document.getElementById('measurement-detail').textContent.includes('允许对照')"
                 )
+                page.fill(
+                    '#measurement-detail form[data-action="add-fit"] input[name="model_kind"]',
+                    "resonator_fit",
+                )
+                page.fill(
+                    '#measurement-detail form[data-action="add-fit"] textarea[name="parameters"]',
+                    '{"f01_GHz": 4.8}',
+                )
+                page.fill(
+                    '#measurement-detail form[data-action="add-fit"] textarea[name="units"]',
+                    '{"f01_GHz": "GHz"}',
+                )
+                page.click(
+                    '#measurement-detail form[data-action="add-fit"] button[type="submit"]'
+                )
+                page.wait_for_selector(
+                    '#measurement-detail form[data-action="review-fit"]'
+                )
+                page.click(
+                    '#measurement-detail form[data-action="review-fit"] button[type="submit"]'
+                )
+                page.wait_for_selector(
+                    '#measurement-detail form[data-action="review-fit"]',
+                    state="detached",
+                )
 
                 page.click('[data-view="parameters"]')
                 page.wait_for_selector("#new-parameter")

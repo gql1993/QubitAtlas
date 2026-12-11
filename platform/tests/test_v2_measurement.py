@@ -195,12 +195,20 @@ def test_fit_and_calibration_chain(tmp_path):
     fit_id = fit.json()["id"]
     assert fit.json()["status"] == "candidate"
 
+    listed = client.get(f"/v1/measurement-runs/{measurement_id}/fits")
+    assert listed.status_code == 200, listed.text
+    assert [item["id"] for item in listed.json()["items"]] == [fit_id]
+    assert listed.json()["items"][0]["status"] == "candidate"
+
     reviewed = client.post(
         f"/v1/fit-results/{fit_id}/review",
         json={"decision": "accept", "note": "fit checked"},
     )
     assert reviewed.status_code == 201, reviewed.text
     assert reviewed.json()["fit_status"] == "verified"
+    assert client.get(
+        f"/v1/measurement-runs/{measurement_id}/fits"
+    ).json()["items"][0]["status"] == "verified"
 
     parameter = client.post(
         "/v1/parameters",

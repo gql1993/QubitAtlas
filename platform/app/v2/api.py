@@ -4904,6 +4904,18 @@ def create_v2_app(
         session.commit()
         return {"deleted": name}
 
+    @app.get("/v1/measurement-runs/{measurement_id}/fits")
+    def list_fits(measurement_id: str, session: Session = Depends(_db)):
+        measurement = session.get(m.MeasurementRun, measurement_id)
+        if measurement is None:
+            raise HTTPException(status_code=404, detail="measurement not found")
+        fits = session.scalars(
+            select(m.FitResult)
+            .where(m.FitResult.measurement_id == measurement_id)
+            .order_by(m.FitResult.created_at, m.FitResult.id)
+        ).all()
+        return {"items": [_fit_payload(fit) for fit in fits]}
+
     @app.post("/v1/measurement-runs/{measurement_id}/fits", status_code=201)
     def create_fit(
         measurement_id: str, payload: FitCreate, session: Session = Depends(_db)
