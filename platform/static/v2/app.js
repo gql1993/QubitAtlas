@@ -133,6 +133,7 @@
       if (state.view === 'master') await loadMaster();
       if (state.view === 'impact') await loadImpact();
       if (state.view === 'jobs') await loadJobs();
+      if (state.view === 'audit') await loadAudit();
     } catch (error) {
       toast(error.message, true);
     }
@@ -1979,6 +1980,27 @@
     }
   }
 
+  async function loadAudit() {
+    const form = $('audit-filter-form');
+    const params = new URLSearchParams();
+    ['action', 'entity_type', 'entity_id', 'limit'].forEach((key) => {
+      const value = (form.elements[key]?.value || '').trim();
+      if (value) params.set(key, value);
+    });
+    const query = params.toString();
+    const data = await api(`/audit-events${query ? `?${query}` : ''}`);
+    const events = data.items || [];
+    $('audit-count').textContent = `${events.length} 条`;
+    $('audit-list').innerHTML = events.length
+      ? events.map((item) => `
+        <div class="item">
+          <strong>${esc(item.action)}</strong>
+          <small>${esc(item.occurred_at)} · ${esc(item.entity_type || '—')}/${esc(item.entity_id || '—')} · ${esc(item.actor_id || '—')} · ${esc(item.result)}</small>
+          ${item.reason ? `<div class="muted">${esc(item.reason)}</div>` : ''}
+        </div>`).join('')
+      : '<p class="empty">暂无审计事件。</p>';
+  }
+
   async function loadJobs() {
     const data = await api('/jobs');
     state.jobs = data.items || [];
@@ -2228,6 +2250,15 @@
   $('new-simulation-form').addEventListener('submit', handleSimulationSubmit);
   $('new-simulation-form').addEventListener('click', (event) => {
     if (event.target.closest('[data-cancel-simulation]')) $('new-simulation-form').innerHTML = '';
+  });
+
+  $('audit-filter-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    try {
+      await loadAudit();
+    } catch (error) {
+      toast(error.message, true);
+    }
   });
 
   $('refresh').addEventListener('click', refresh);

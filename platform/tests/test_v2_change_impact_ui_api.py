@@ -108,6 +108,15 @@ def test_change_request_list_and_assessment_lifecycle(tmp_path):
     assert refreshed[0]["status"] == "confirmed"
     assert refreshed[0]["confirmed_by"]
 
+    audit = client.get(
+        "/v1/audit-events",
+        params={"action": "confirm_impact", "entity_id": assessment["id"]},
+    )
+    assert audit.status_code == 200, audit.text
+    events = audit.json()["items"]
+    assert events and events[0]["entity_id"] == assessment["id"]
+    assert events[0]["actor_id"] == refreshed[0]["confirmed_by"]
+
     assert client.get(
         "/v1/impact-assessments", params={"change_id": "CHG-MISSING"}
     ).json()["items"] == []

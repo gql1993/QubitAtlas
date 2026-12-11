@@ -38,6 +38,7 @@
     <button type="button" data-view="master">需求与BOM</button>
     <button type="button" data-view="impact">变更影响</button>
     <button type="button" data-view="jobs">作业</button>
+    <button type="button" data-view="audit">审计</button>
   </nav>
 
   <main>
@@ -257,6 +258,19 @@
           <div id="job-detail" class="trace"><p class="muted">选择左侧作业查看状态。</p></div>
         </section>
       </div>
+    </section>
+    <section id="view-audit" class="view" hidden>
+      <section class="panel">
+        <div class="panel-head"><h2>审计事件</h2><span id="audit-count" class="muted"></span></div>
+        <form class="form" id="audit-filter-form">
+          <div class="field"><label>动作</label><input name="action" maxlength="80" placeholder="confirm_impact"></div>
+          <div class="field"><label>实体类型</label><input name="entity_type" maxlength="60"></div>
+          <div class="field"><label>实体 ID</label><input name="entity_id" maxlength="80"></div>
+          <div class="field"><label>条数上限</label><input name="limit" type="number" min="1" max="500" value="100"></div>
+          <div class="actions"><button type="submit" class="primary">查询</button></div>
+        </form>
+        <div id="audit-list" class="list"></div>
+      </section>
     </section>
   </main>
 

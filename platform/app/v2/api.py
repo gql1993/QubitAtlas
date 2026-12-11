@@ -6231,4 +6231,47 @@ def create_v2_app(
         session.refresh(assessment)
         return _assessment_out(session, assessment)
 
+    @app.get("/v1/audit-events")
+    def list_audit_events(
+        entity_type: str | None = None,
+        entity_id: str | None = None,
+        action: str | None = None,
+        actor_id: str | None = None,
+        limit: int = 100,
+        session: Session = Depends(_db),
+        actor: Actor = Depends(require_roles("reviewer", "admin")),
+    ):
+        limit = max(1, min(limit, 500))
+        statement = select(m.AuditEvent)
+        if entity_type is not None:
+            statement = statement.where(m.AuditEvent.entity_type == entity_type)
+        if entity_id is not None:
+            statement = statement.where(m.AuditEvent.entity_id == entity_id)
+        if action is not None:
+            statement = statement.where(m.AuditEvent.action == action)
+        if actor_id is not None:
+            statement = statement.where(m.AuditEvent.actor_id == actor_id)
+        events = session.scalars(
+            statement.order_by(
+                m.AuditEvent.occurred_at.desc(), m.AuditEvent.id.desc()
+            ).limit(limit)
+        ).all()
+        return {
+            "items": [
+                {
+                    "id": event.id,
+                    "occurred_at": event.occurred_at,
+                    "actor_id": event.actor_id,
+                    "actor_role": event.actor_role,
+                    "action": event.action,
+                    "entity_type": event.entity_type,
+                    "entity_id": event.entity_id,
+                    "result": event.result,
+                    "reason": event.reason,
+                    "metadata": event.metadata_,
+                }
+                for event in events
+            ]
+        }
+
     return app

@@ -657,6 +657,20 @@ def main() -> None:
                 page.wait_for_function(
                     "document.getElementById('change-detail').textContent.includes('影响清单 · confirmed')"
                 )
+
+                page.click('[data-view="audit"]')
+                page.wait_for_function(
+                    "document.getElementById('audit-list').textContent.includes('confirm_impact')"
+                )
+                page.fill(
+                    '#audit-filter-form input[name="action"]', "confirm_impact"
+                )
+                page.click(
+                    '#audit-filter-form button[type="submit"]'
+                )
+                page.wait_for_function(
+                    "document.getElementById('audit-list').textContent.includes('confirm_impact')"
+                )
                 assert not console_errors, console_errors
                 browser.close()
             print("E2E UI smoke passed")

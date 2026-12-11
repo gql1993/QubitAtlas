@@ -151,6 +151,30 @@ def test_impact_confirmation_requires_reviewer_role(tmp_path, monkeypatch):
     assert confirmed.json()["confirmed_by"] == "USR-REVIEWER"
 
 
+def test_audit_query_requires_reviewer(tmp_path, monkeypatch):
+    client, _ = _client(tmp_path, monkeypatch)
+    assert client.get("/v1/audit-events").status_code == 401
+    assert (
+        client.get(
+            "/v1/audit-events", headers=_headers(ARCHITECT_TOKEN)
+        ).status_code
+        == 403
+    )
+    response = client.get(
+        "/v1/audit-events",
+        params={"limit": 2000},
+        headers=_headers(REVIEWER_TOKEN),
+    )
+    assert response.status_code == 200, response.text
+    assert isinstance(response.json()["items"], list)
+    assert (
+        client.get(
+            "/v1/audit-events", headers=_headers(ADMIN_TOKEN)
+        ).status_code
+        == 200
+    )
+
+
 def test_tool_registration_requires_admin(tmp_path, monkeypatch):
     client, _ = _client(tmp_path, monkeypatch)
     payload = {
