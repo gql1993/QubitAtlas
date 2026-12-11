@@ -400,6 +400,48 @@ class MeasurementConditionCreate(BaseModel):
     note: str | None = Field(default=None, max_length=2000)
 
 
+class RequirementCreate(BaseModel):
+    id: str | None = Field(default=None, max_length=80)
+    project_id: str = Field(min_length=1, max_length=80)
+    owner_object_id: str | None = Field(default=None, max_length=80)
+    title: str = Field(min_length=1, max_length=200)
+    source_ref: str | None = Field(default=None, max_length=4000)
+
+
+class RequirementRevisionCreate(BaseModel):
+    target_value: float | None = None
+    target_min: float | None = None
+    target_max: float | None = None
+    unit: str = Field(min_length=1, max_length=40)
+    condition: dict[str, Any] | None = None
+    acceptance_rule: str | None = Field(default=None, max_length=4000)
+    source_page: str | None = Field(default=None, max_length=120)
+
+
+class AllocationCreate(BaseModel):
+    id: str | None = Field(default=None, max_length=80)
+    object_id: str = Field(min_length=1, max_length=80)
+    allocation_type: Literal["target", "derived", "verification"] = "target"
+    condition: dict[str, Any] | None = None
+
+
+class ConfigurationCreate(BaseModel):
+    id: str | None = Field(default=None, max_length=80)
+    project_id: str = Field(min_length=1, max_length=80)
+    name: str = Field(min_length=1, max_length=120)
+    state: Literal["design", "manufacturing", "test"]
+
+
+class BomItemCreate(BaseModel):
+    id: str | None = Field(default=None, max_length=80)
+    configuration_id: str = Field(min_length=1, max_length=80)
+    parent_object_id: str = Field(min_length=1, max_length=80)
+    child_object_id: str = Field(min_length=1, max_length=80)
+    quantity: float
+    unit: str = Field(min_length=1, max_length=40)
+    serial_number: str | None = Field(default=None, max_length=120)
+
+
 class ImpactItemOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -1898,6 +1940,81 @@ def create_v2_app(
             )
 
         return checks
+
+    def _next_requirement_revision_no(
+        session: Session, requirement_id: str
+    ) -> int:
+        value = session.scalar(
+            select(func.max(m.RequirementRevision.revision_no)).where(
+                m.RequirementRevision.requirement_id == requirement_id
+            )
+        )
+        return int(value or 0) + 1
+
+    def _requirement_revision_payload(
+        revision: m.RequirementRevision,
+    ) -> dict[str, Any]:
+        return {
+            "id": revision.id,
+            "requirement_id": revision.requirement_id,
+            "revision_no": revision.revision_no,
+            "target_value": revision.target_value,
+            "target_min": revision.target_min,
+            "target_max": revision.target_max,
+            "unit": revision.unit,
+            "condition": revision.condition,
+            "acceptance_rule": revision.acceptance_rule,
+            "source_page": revision.source_page,
+            "status": revision.status,
+        }
+
+    def _requirement_payload(
+        requirement: m.Requirement,
+        revision: m.RequirementRevision | None,
+    ) -> dict[str, Any]:
+        return {
+            "id": requirement.id,
+            "project_id": requirement.project_id,
+            "owner_object_id": requirement.owner_object_id,
+            "title": requirement.title,
+            "source_ref": requirement.source_ref,
+            "status": requirement.status,
+            "current_revision_id": requirement.current_revision_id,
+            "revision": (
+                _requirement_revision_payload(revision) if revision else None
+            ),
+        }
+
+    def _allocation_payload(allocation: m.RequirementAllocation) -> dict[str, Any]:
+        return {
+            "id": allocation.id,
+            "requirement_revision_id": allocation.requirement_revision_id,
+            "object_id": allocation.object_id,
+            "allocation_type": allocation.allocation_type,
+            "condition": allocation.condition,
+            "status": allocation.status,
+        }
+
+    def _configuration_payload(configuration: m.Configuration) -> dict[str, Any]:
+        return {
+            "id": configuration.id,
+            "project_id": configuration.project_id,
+            "name": configuration.name,
+            "state": configuration.state,
+            "status": configuration.status,
+        }
+
+    def _bom_payload(item: m.BomItem) -> dict[str, Any]:
+        return {
+            "id": item.id,
+            "configuration_id": item.configuration_id,
+            "parent_object_id": item.parent_object_id,
+            "child_object_id": item.child_object_id,
+            "quantity": float(item.quantity),
+            "unit": item.unit,
+            "serial_number": item.serial_number,
+            "status": item.status,
+        }
 
     def _current_port_revision(
         session: Session, revision_id: str
@@ -5098,6 +5215,341 @@ def create_v2_app(
             }
         finally:
             output_path.unlink(missing_ok=True)
+
+    @app.post("/v1/requirements", status_code=201)
+    def create_requirement(
+        payload: RequirementCreate, session: Session = Depends(_db)
+    ):
+        if session.get(m.Project, payload.project_id) is None:
+            raise HTTPException(status_code=422, detail="unknown project_id")
+        if payload.owner_object_id and session.get(m.Object, payload.owner_object_id) is None:
+            raise HTTPException(status_code=422, detail="unknown owner_object_id")
+        title = payload.title.strip()
+        if not title:
+            raise HTTPException(status_code=422, detail="title is required")
+        requirement_id = payload.id or "REQ-" + uuid4().hex[:12]
+        if session.get(m.Requirement, requirement_id) is not None:
+            raise HTTPException(status_code=409, detail="requirement ID already exists")
+        requirement = m.Requirement(
+            id=requirement_id,
+            project_id=payload.project_id,
+            owner_object_id=payload.owner_object_id,
+            title=title,
+            source_ref=payload.source_ref,
+            status="draft",
+        )
+        session.add(requirement)
+        session.commit()
+        session.refresh(requirement)
+        return _requirement_payload(requirement, None)
+
+    @app.get("/v1/requirements")
+    def list_requirements(
+        project_id: str | None = None, session: Session = Depends(_db)
+    ):
+        statement = select(m.Requirement)
+        if project_id is not None:
+            statement = statement.where(m.Requirement.project_id == project_id)
+        requirements = session.scalars(statement.order_by(m.Requirement.id)).all()
+        items = []
+        for requirement in requirements:
+            revision = (
+                session.get(m.RequirementRevision, requirement.current_revision_id)
+                if requirement.current_revision_id
+                else None
+            )
+            items.append(_requirement_payload(requirement, revision))
+        return {"items": items}
+
+    @app.get("/v1/requirements/{requirement_id}")
+    def get_requirement(requirement_id: str, session: Session = Depends(_db)):
+        requirement = session.get(m.Requirement, requirement_id)
+        if requirement is None:
+            raise HTTPException(status_code=404, detail="requirement not found")
+        revisions = session.scalars(
+            select(m.RequirementRevision)
+            .where(m.RequirementRevision.requirement_id == requirement_id)
+            .order_by(m.RequirementRevision.revision_no)
+        ).all()
+        allocations = session.scalars(
+            select(m.RequirementAllocation)
+            .where(
+                m.RequirementAllocation.requirement_revision_id.in_(
+                    [revision.id for revision in revisions]
+                )
+            )
+            .order_by(m.RequirementAllocation.created_at)
+        ).all() if revisions else []
+        current = (
+            session.get(m.RequirementRevision, requirement.current_revision_id)
+            if requirement.current_revision_id
+            else None
+        )
+        return {
+            "requirement": _requirement_payload(requirement, current),
+            "revisions": [
+                _requirement_revision_payload(revision) for revision in revisions
+            ],
+            "allocations": [
+                _allocation_payload(allocation) for allocation in allocations
+            ],
+        }
+
+    @app.post("/v1/requirements/{requirement_id}/revisions", status_code=201)
+    def create_requirement_revision(
+        requirement_id: str,
+        payload: RequirementRevisionCreate,
+        session: Session = Depends(_db),
+    ):
+        requirement = session.get(m.Requirement, requirement_id)
+        if requirement is None:
+            raise HTTPException(status_code=404, detail="requirement not found")
+        candidate = session.scalar(
+            select(m.RequirementRevision.id)
+            .where(
+                m.RequirementRevision.requirement_id == requirement_id,
+                m.RequirementRevision.status == "candidate",
+            )
+            .limit(1)
+        )
+        if candidate is not None:
+            raise HTTPException(status_code=409, detail="requirement already has a candidate")
+        values = [payload.target_value, payload.target_min, payload.target_max]
+        if all(value is None for value in values):
+            raise HTTPException(status_code=422, detail="a target value or range is required")
+        if any(value is not None and not math.isfinite(value) for value in values):
+            raise HTTPException(status_code=422, detail="target values must be finite")
+        if (
+            payload.target_min is not None
+            and payload.target_max is not None
+            and payload.target_min > payload.target_max
+        ):
+            raise HTTPException(status_code=422, detail="target_min exceeds target_max")
+        unit = payload.unit.strip()
+        if not unit:
+            raise HTTPException(status_code=422, detail="unit is required")
+        revision = m.RequirementRevision(
+            id="RREV-" + uuid4().hex[:12],
+            requirement_id=requirement_id,
+            parent_revision_id=requirement.current_revision_id,
+            revision_no=_next_requirement_revision_no(session, requirement_id),
+            target_value=payload.target_value,
+            target_min=payload.target_min,
+            target_max=payload.target_max,
+            unit=unit,
+            condition=payload.condition,
+            acceptance_rule=payload.acceptance_rule,
+            source_page=payload.source_page,
+            status="candidate",
+            created_by="USR-SYSTEM",
+        )
+        session.add(revision)
+        session.commit()
+        session.refresh(revision)
+        return _requirement_revision_payload(revision)
+
+    @app.post("/v1/requirement-revisions/{revision_id}/review", status_code=201)
+    def review_requirement_revision(
+        revision_id: str,
+        payload: SimpleReviewRequest,
+        session: Session = Depends(_db),
+        actor: Actor = Depends(require_roles("reviewer")),
+    ):
+        revision = session.get(m.RequirementRevision, revision_id)
+        if revision is None:
+            raise HTTPException(status_code=404, detail="requirement revision not found")
+        if revision.status != "candidate":
+            raise HTTPException(status_code=409, detail="revision is not a candidate")
+        requirement = session.get(m.Requirement, revision.requirement_id)
+        if requirement is None:
+            raise HTTPException(status_code=404, detail="requirement not found")
+        reviewer = _reviewer(session, payload.reviewer, actor)
+        review = m.ReviewRecord(
+            id="RVW-" + uuid4().hex[:12],
+            entity_type="requirement_revision",
+            entity_id=revision.id,
+            decision=payload.decision,
+            reviewer=reviewer,
+            checks={},
+            note=payload.note.strip(),
+        )
+        session.add(review)
+        if payload.decision == "accept":
+            if requirement.current_revision_id:
+                previous = session.get(
+                    m.RequirementRevision, requirement.current_revision_id
+                )
+                if previous:
+                    previous.status = "superseded"
+            revision.status = "current"
+            requirement.current_revision_id = revision.id
+            requirement.status = "active"
+        else:
+            revision.status = "rejected"
+            if requirement.current_revision_id is None:
+                requirement.status = "draft"
+        _audit(
+            session,
+            "review_requirement_revision",
+            "requirement_revision",
+            revision.id,
+            payload.note,
+            actor_id=actor.principal_id,
+        )
+        session.commit()
+        return {
+            "id": review.id,
+            "revision_id": revision.id,
+            "decision": review.decision,
+            "revision_status": revision.status,
+            "requirement_status": requirement.status,
+        }
+
+    @app.post(
+        "/v1/requirement-revisions/{revision_id}/allocations",
+        status_code=201,
+    )
+    def create_requirement_allocation(
+        revision_id: str,
+        payload: AllocationCreate,
+        session: Session = Depends(_db),
+    ):
+        revision = session.get(m.RequirementRevision, revision_id)
+        if revision is None:
+            raise HTTPException(status_code=404, detail="requirement revision not found")
+        if revision.status != "current":
+            raise HTTPException(status_code=409, detail="requirement revision is not current")
+        if session.get(m.Object, payload.object_id) is None:
+            raise HTTPException(status_code=422, detail="unknown object_id")
+        allocation_id = payload.id or "RA-" + uuid4().hex[:12]
+        if session.get(m.RequirementAllocation, allocation_id) is not None:
+            raise HTTPException(status_code=409, detail="allocation ID already exists")
+        allocation = m.RequirementAllocation(
+            id=allocation_id,
+            requirement_revision_id=revision.id,
+            object_id=payload.object_id,
+            allocation_type=payload.allocation_type,
+            condition=payload.condition,
+            status="active",
+        )
+        session.add(allocation)
+        requirement = session.get(m.Requirement, revision.requirement_id)
+        target = session.get(m.Object, payload.object_id)
+        session.add(
+            m.DependencyEdge(
+                id="DEP-REQ-" + uuid4().hex[:12],
+                project_id=requirement.project_id if requirement else "",
+                source_type="requirement",
+                source_id=revision.requirement_id,
+                source_revision=revision.id,
+                target_type="object",
+                target_id=payload.object_id,
+                target_revision=target.current_revision_id if target else None,
+                edge_type="requirement_allocation",
+                field_scope="target",
+                condition=payload.condition,
+                status="active",
+                created_by="USR-SYSTEM",
+            )
+        )
+        _audit(
+            session,
+            "create_requirement_allocation",
+            "requirement_allocation",
+            allocation.id,
+        )
+        session.commit()
+        session.refresh(allocation)
+        return _allocation_payload(allocation)
+
+    @app.post("/v1/configurations", status_code=201)
+    def create_configuration(
+        payload: ConfigurationCreate, session: Session = Depends(_db)
+    ):
+        if session.get(m.Project, payload.project_id) is None:
+            raise HTTPException(status_code=422, detail="unknown project_id")
+        name = payload.name.strip()
+        if not name:
+            raise HTTPException(status_code=422, detail="name is required")
+        duplicate = session.scalar(
+            select(m.Configuration.id).where(
+                m.Configuration.project_id == payload.project_id,
+                m.Configuration.name == name,
+                m.Configuration.state == payload.state,
+            )
+        )
+        if duplicate is not None:
+            raise HTTPException(status_code=409, detail="configuration already exists")
+        configuration_id = payload.id or "CFG-" + uuid4().hex[:12]
+        if session.get(m.Configuration, configuration_id) is not None:
+            raise HTTPException(status_code=409, detail="configuration ID already exists")
+        configuration = m.Configuration(
+            id=configuration_id,
+            project_id=payload.project_id,
+            name=name,
+            state=payload.state,
+            status="active",
+        )
+        session.add(configuration)
+        session.commit()
+        session.refresh(configuration)
+        return _configuration_payload(configuration)
+
+    @app.get("/v1/configurations")
+    def list_configurations(
+        project_id: str | None = None, session: Session = Depends(_db)
+    ):
+        statement = select(m.Configuration)
+        if project_id is not None:
+            statement = statement.where(m.Configuration.project_id == project_id)
+        configurations = session.scalars(
+            statement.order_by(m.Configuration.name, m.Configuration.state)
+        ).all()
+        return {"items": [_configuration_payload(item) for item in configurations]}
+
+    @app.post("/v1/bom-items", status_code=201)
+    def create_bom_item(payload: BomItemCreate, session: Session = Depends(_db)):
+        if session.get(m.Configuration, payload.configuration_id) is None:
+            raise HTTPException(status_code=422, detail="unknown configuration_id")
+        parent = session.get(m.Object, payload.parent_object_id)
+        child = session.get(m.Object, payload.child_object_id)
+        if parent is None or child is None:
+            raise HTTPException(status_code=422, detail="unknown parent or child object")
+        if payload.parent_object_id == payload.child_object_id:
+            raise HTTPException(status_code=422, detail="parent and child must differ")
+        if not math.isfinite(payload.quantity) or payload.quantity < 0:
+            raise HTTPException(status_code=422, detail="quantity must be finite and nonnegative")
+        unit = payload.unit.strip()
+        if not unit:
+            raise HTTPException(status_code=422, detail="unit is required")
+        item_id = payload.id or "BOM-" + uuid4().hex[:12]
+        if session.get(m.BomItem, item_id) is not None:
+            raise HTTPException(status_code=409, detail="BOM item ID already exists")
+        item = m.BomItem(
+            id=item_id,
+            configuration_id=payload.configuration_id,
+            parent_object_id=parent.id,
+            child_object_id=child.id,
+            quantity=payload.quantity,
+            unit=unit,
+            serial_number=payload.serial_number,
+            status="active",
+        )
+        session.add(item)
+        session.commit()
+        session.refresh(item)
+        return _bom_payload(item)
+
+    @app.get("/v1/bom-items")
+    def list_bom_items(
+        configuration_id: str, session: Session = Depends(_db)
+    ):
+        items = session.scalars(
+            select(m.BomItem)
+            .where(m.BomItem.configuration_id == configuration_id)
+            .order_by(m.BomItem.id)
+        ).all()
+        return {"items": [_bom_payload(item) for item in items]}
 
     @app.get("/v1/objects/{object_id}/trace")
     def object_trace(object_id: str, session: Session = Depends(_db)):

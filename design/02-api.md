@@ -193,10 +193,15 @@ Authorization: Bearer <token>
 | 方法 | 路径 | 说明 | 权限 |
 |---|---|---|---|
 | `POST` | `/requirements` | 新增需求 | architect |
+| `GET` | `/requirements` | 需求列表 | 项目成员 |
 | `POST` | `/requirements/{id}/revisions` | 新增需求修订 | architect |
 | `POST` | `/requirement-revisions/{id}/review` | 核验需求修订 | reviewer |
-| `POST` | `/requirement-revisions/{id}/allocations` | 分配需求 | architect |
-| `GET` | `/requirements/{id}` | 需求与修订 | 项目成员 |
+| `POST` | `/requirement-revisions/{id}/allocations` | 分配需求并生成依赖边 | architect |
+| `GET` | `/requirements/{id}` | 需求、修订与分配 | 项目成员 |
+| `POST` | `/configurations` | 新建设计/制造/测试配置 | architect |
+| `GET` | `/configurations` | 配置列表 | 项目成员 |
+| `POST` | `/bom-items` | 新增 BOM 项 | architect |
+| `GET` | `/bom-items` | 按配置查询 BOM | 项目成员 |
 
 ### 2.3 端口、连接与内部传递
 
