@@ -118,6 +118,76 @@ def main() -> None:
                     "document.getElementById('trace').textContent.includes('E2E 验证对象')"
                 )
 
+                page.click('[data-view="interfaces"]')
+                page.wait_for_selector("#new-port")
+                page.wait_for_timeout(500)
+
+                def create_port(name, object_id, direction):
+                    page.click("#new-port")
+                    page.wait_for_selector("#create-port-form")
+                    page.fill('#create-port-form input[name="name"]', name)
+                    page.select_option(
+                        '#create-port-form select[name="object_id"]', object_id
+                    )
+                    page.select_option(
+                        '#create-port-form select[name="direction"]', direction
+                    )
+                    page.fill(
+                        '#create-port-form input[name="reference_plane"]',
+                        f"{name} plane",
+                    )
+                    page.click('#create-port-form button[type="submit"]')
+                    page.wait_for_function(
+                        "name => document.getElementById('port-detail').textContent.includes(name)",
+                        arg=name,
+                    )
+                    page.wait_for_selector(
+                        '#port-detail form[data-action="review-port"]'
+                    )
+                    page.wait_for_timeout(300)
+                    page.click(
+                        '#port-detail form[data-action="review-port"] button[type="submit"]'
+                    )
+                    page.wait_for_function(
+                        "document.getElementById('port-detail').textContent.includes('current')"
+                    )
+
+                create_port("E2E-WAVE-OUT", "OBJ-WAVE", "output")
+                create_port("E2E-CIN-IN", "OBJ-CRYO-IN", "input")
+
+                page.locator(
+                    "[data-port]", has_text="E2E-WAVE-OUT"
+                ).click()
+                page.wait_for_timeout(500)
+                from_selector = (
+                    '#port-detail form[data-action="create-connection"]'
+                    ' select[name="from_port_revision_id"]'
+                )
+                to_selector = (
+                    '#port-detail form[data-action="create-connection"]'
+                    ' select[name="to_port_revision_id"]'
+                )
+                from_revision = page.locator(
+                    f'{from_selector} option', has_text="E2E-WAVE-OUT"
+                ).get_attribute("value")
+                to_revision = page.locator(
+                    f'{to_selector} option', has_text="E2E-CIN-IN"
+                ).get_attribute("value")
+                page.select_option(from_selector, from_revision)
+                page.select_option(to_selector, to_revision)
+                page.click(
+                    '#port-detail form[data-action="create-connection"] button[type="submit"]'
+                )
+                page.locator(
+                    "#port-detail li", has_text="E2E-CIN-IN"
+                ).wait_for()
+                page.click(
+                    '#port-detail button[data-action="verify-connection"]'
+                )
+                page.wait_for_function(
+                    "document.getElementById('port-detail').textContent.includes('verified')"
+                )
+
                 page.click('[data-view="drawings"]')
                 page.wait_for_selector("[data-drawing]")
                 page.click("#new-drawing")

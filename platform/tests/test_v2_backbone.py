@@ -157,6 +157,35 @@ def _create_port(client, object_id, name, direction, unit="V"):
     return body["id"], current
 
 
+def test_interface_overview_resolves_ports_objects_and_links(tmp_path):
+    client = _client(tmp_path)
+    overview = client.get(
+        "/v1/interfaces", params={"project_id": "PRJ-SQ01"}
+    )
+    assert overview.status_code == 200, overview.text
+    data = overview.json()
+    assert len(data["ports"]) == 12
+    assert data["connections"]
+    assert data["transfers"]
+
+    port_names = {item["object_name"] for item in data["ports"]}
+    assert "SQ-01 单比特芯片" in port_names
+    connection = data["connections"][0]
+    assert connection["from"]["object_name"]
+    assert connection["from"]["port_name"]
+    assert connection["from"]["unit"]
+    assert connection["to"]["object_name"]
+    transfer = data["transfers"][0]
+    assert transfer["from"]["object_id"] == transfer["to"]["object_id"]
+    assert transfer["model_kind"]
+
+    empty = client.get(
+        "/v1/interfaces", params={"project_id": "PRJ-OTHER"}
+    )
+    assert empty.status_code == 200
+    assert empty.json() == {"ports": [], "connections": [], "transfers": []}
+
+
 def test_ports_connections_and_stale_detection(tmp_path):
     client = _client(tmp_path)
     wave_out_id, wave_out_rev = _create_port(client, "OBJ-WAVE", "API.WAVE.OUT", "output")

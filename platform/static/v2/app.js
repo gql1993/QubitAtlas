@@ -6,6 +6,7 @@
     project: localStorage.getItem('v2.project') || 'PRJ-SQ01',
     token: localStorage.getItem('v2.token') || '',
     objects: [],
+    interfaces: { ports: [], connections: [], transfers: [] },
     drawings: [],
     deliveries: [],
     simulations: [],
@@ -17,6 +18,7 @@
     changes: [],
     jobs: [],
     selectedObject: null,
+    selectedPort: null,
     selectedDrawing: null,
     selectedDelivery: null,
     selectedSimulation: null,
@@ -45,7 +47,7 @@
 
   // Monotonic render tokens: an in-flight fetch must not repaint the detail
   // panel after a newer selection (or after the user started editing it).
-  const renderSeq = { requirement: 0, configuration: 0, definition: 0, change: 0, simulation: 0, delivery: 0 };
+  const renderSeq = { requirement: 0, configuration: 0, definition: 0, change: 0, simulation: 0, delivery: 0, port: 0 };
 
   let toastTimer;
   function toast(message, isError = false) {
@@ -112,6 +114,7 @@
     localStorage.setItem('v2.token', state.token);
     try {
       if (state.view === 'objects') await loadObjects();
+      if (state.view === 'interfaces') await loadInterfaces();
       if (state.view === 'drawings') await loadDrawings();
       if (state.view === 'deliveries') await loadDeliveries();
       if (state.view === 'simulations') await loadSimulations();
@@ -238,6 +241,192 @@
       toast('对象已创建。');
     } catch (error) {
       if (submit) submit.disabled = false;
+      toast(error.message, true);
+    }
+  }
+
+  async function loadInterfaces() {
+    const data = await api(`/interfaces?project_id=${encodeURIComponent(state.project)}`);
+    state.interfaces = {
+      ports: data.ports || [],
+      connections: data.connections || [],
+      transfers: data.transfers || []
+    };
+    $('port-count').textContent = `${state.interfaces.ports.length} 个`;
+    if (!state.interfaces.ports.some((item) => item.id === state.selectedPort)) {
+      state.selectedPort = state.interfaces.ports[0]?.id || null;
+    }
+    $('port-list').innerHTML = state.interfaces.ports.length
+      ? state.interfaces.ports.map((item) => `
+        <button type="button" class="item ${state.selectedPort === item.id ? 'selected' : ''}" data-port="${esc(item.id)}">
+          <strong>${esc(item.name)}</strong>
+          <small>${esc(item.object_name || item.object_id)} · ${esc(item.status)}</small>
+        </button>`).join('')
+      : '<p class="empty">暂无端口。</p>';
+    if (state.selectedPort) {
+      await showPort(state.selectedPort);
+    } else {
+      $('port-detail').innerHTML = '<p class="muted">选择端口查看修订、连接与内部传递。</p>';
+    }
+  }
+
+  function portRevisionOptions(directions) {
+    return state.interfaces.ports
+      .filter((port) => port.current_revision_id)
+      .filter((port) => directions.includes(port.revision?.direction))
+      .map((port) => (
+        `<option value="${esc(port.current_revision_id)}">${esc(port.object_name || port.object_id)} · ${esc(port.name)}</option>`
+      )).join('');
+  }
+
+  async function showPort(id) {
+    state.selectedPort = id;
+    const seq = ++renderSeq.port;
+    document.querySelectorAll('[data-port]').forEach((node) => {
+      node.classList.toggle('selected', node.dataset.port === id);
+    });
+    try {
+      const detail = await api(`/ports/${encodeURIComponent(id)}`);
+      if (seq !== renderSeq.port) return;
+      const port = detail.port;
+      const revisions = detail.revisions || [];
+      const candidate = revisions.find((item) => item.status === 'candidate');
+      const current = revisions.find((item) => item.status === 'current');
+      const shown = current || candidate;
+      const parts = [];
+      parts.push(`<div class="row"><strong>${esc(port.name)}</strong><span class="badge blue">${esc(port.status)}</span></div>`);
+      parts.push(`<div class="row"><span>对象</span><span>${esc(port.object_id)}</span></div>`);
+      parts.push(`<div class="row"><span>当前修订</span><code>${esc(port.current_revision_id || '无')}</code></div>`);
+      parts.push(`<div class="row"><span>候选修订</span><code>${esc(port.candidate_revision_id || '无')}</code></div>`);
+      if (shown) {
+        parts.push(`<div class="row"><span>方向 / 介质</span><span>${esc(shown.direction)} · ${esc(shown.medium)}</span></div>`);
+        parts.push(`<div class="row"><span>物理量 / 单位</span><span>${esc(shown.quantity)} · ${esc(shown.unit)}</span></div>`);
+        parts.push(`<div class="row"><span>参考面</span><span>${esc(shown.reference_plane)}</span></div>`);
+      }
+      parts.push(`<h3>修订历史 (${revisions.length})</h3>`);
+      parts.push(revisions.length ? `<ul>${revisions.map((item) => `
+        <li><code>${esc(item.id)}</code> · ${esc(item.direction)} · ${esc(item.quantity)} ${esc(item.unit)} · <span class="badge ${item.status === 'current' ? 'green' : 'orange'}">${esc(item.status)}</span></li>`).join('')}</ul>` : '<p class="muted">暂无修订。</p>');
+
+      if (candidate) {
+        parts.push(`
+          <form class="form" data-action="review-port" data-port="${esc(id)}" data-revision="${esc(candidate.id)}">
+            <div class="field"><label>核验结论</label><select name="decision"><option value="accept">通过</option><option value="reject">退回</option></select></div>
+            <div class="field"><label>说明</label><input name="note" maxlength="2000"></div>
+            <div class="actions"><button type="submit" class="primary">提交核验</button></div>
+          </form>`);
+      }
+
+      parts.push(`
+        <form class="form" data-action="add-port-revision" data-port="${esc(id)}">
+          <div class="field"><label>方向</label><select name="direction"><option value="output">输出</option><option value="input">输入</option><option value="bidirectional">双向</option></select></div>
+          <div class="field"><label>介质 *</label><input name="medium" required maxlength="80" value="${esc(shown?.medium || 'microwave')}"></div>
+          <div class="field"><label>物理量 *</label><input name="quantity" required maxlength="80" value="${esc(shown?.quantity || 'voltage')}"></div>
+          <div class="field"><label>单位 *</label><input name="unit" required maxlength="40" value="${esc(shown?.unit || 'V')}"></div>
+          <div class="field"><label>参考面 *</label><input name="reference_plane" required maxlength="200" value="${esc(shown?.reference_plane || '')}"></div>
+          <div class="field"><label>备注</label><input name="notes" maxlength="2000"></div>
+          <div class="actions"><button type="submit">新增候选修订</button></div>
+        </form>`);
+
+      const links = state.interfaces.connections.filter(
+        (item) => item.from?.port_id === id || item.to?.port_id === id
+      );
+      parts.push(`<h3>连接 (${links.length})</h3>`);
+      parts.push(links.length ? `<ul>${links.map((item) => `
+        <li>
+          <code>${esc(item.from?.port_name || '—')}</code> · ${esc(item.from?.object_name || '')} →
+          <code>${esc(item.to?.port_name || '—')}</code> · ${esc(item.to?.object_name || '')}
+          <span class="badge ${item.status === 'verified' ? 'green' : item.status === 'stale' ? 'red' : 'orange'}">${esc(item.status)}</span>
+          <div class="muted">${esc(item.note || '')}</div>
+          ${item.status === 'recorded' || item.status === 'stale' ? `<div class="actions"><button type="button" data-action="verify-connection" data-connection="${esc(item.id)}">核验连接</button></div>` : ''}
+        </li>`).join('')}</ul>` : '<p class="muted">暂无连接。</p>');
+
+      const transfers = state.interfaces.transfers.filter(
+        (item) => item.from?.port_id === id || item.to?.port_id === id
+      );
+      parts.push(`<h3>内部传递 (${transfers.length})</h3>`);
+      parts.push(transfers.length ? `<ul>${transfers.map((item) => `
+        <li>${esc(item.model_kind)} = ${esc(item.value)} ± ${esc(item.uncertainty)} · ${esc(item.from?.port_name || '')} → ${esc(item.to?.port_name || '')} <span class="badge ${item.status === 'verified' ? 'green' : 'orange'}">${esc(item.status)}</span></li>`).join('')}</ul>` : '<p class="muted">暂无内部传递。</p>');
+
+      parts.push(`
+        <h3>新建连接</h3>
+        <form class="form" data-action="create-connection">
+          <div class="field"><label>源端口（输出）</label><select name="from_port_revision_id">${portRevisionOptions(['output', 'bidirectional'])}</select></div>
+          <div class="field"><label>目标端口（输入）</label><select name="to_port_revision_id">${portRevisionOptions(['input', 'bidirectional'])}</select></div>
+          <div class="field"><label>备注</label><input name="note" maxlength="2000"></div>
+          <div class="actions"><button type="submit" class="primary">建立连接</button></div>
+        </form>`);
+      $('port-detail').innerHTML = parts.join('');
+    } catch (error) {
+      if (seq !== renderSeq.port) return;
+      $('port-detail').innerHTML = `<p class="empty">${esc(error.message)}</p>`;
+      toast(error.message, true);
+    }
+  }
+
+  async function showNewPortForm() {
+    await ensureObjects();
+    $('new-port-form').innerHTML = `
+      <form class="form" id="create-port-form">
+        <div class="field"><label>对象</label><select name="object_id">${objectOptions()}</select></div>
+        <div class="field"><label>端口名称 *</label><input name="name" required maxlength="120"></div>
+        <div class="field"><label>方向</label><select name="direction"><option value="output">输出</option><option value="input">输入</option><option value="bidirectional">双向</option></select></div>
+        <div class="field"><label>介质 *</label><input name="medium" required maxlength="80" value="microwave"></div>
+        <div class="field"><label>物理量 *</label><input name="quantity" required maxlength="80" value="voltage"></div>
+        <div class="field"><label>单位 *</label><input name="unit" required maxlength="40" value="V"></div>
+        <div class="field"><label>参考面 *</label><input name="reference_plane" required maxlength="200"></div>
+        <div class="field"><label>备注</label><input name="notes" maxlength="2000"></div>
+        <div class="actions"><button type="submit" class="primary">创建端口</button><button type="button" data-cancel-port>取消</button></div>
+      </form>`;
+  }
+
+  async function handleInterfaceSubmit(event) {
+    const form = event.target;
+    const action = form.dataset.action || form.id;
+    if (!['create-port-form', 'review-port', 'add-port-revision', 'create-connection'].includes(action)) return;
+    event.preventDefault();
+    const submit = form.querySelector('[type="submit"]');
+    if (submit) submit.disabled = true;
+    try {
+      if (action === 'create-port-form') {
+        const values = Object.fromEntries(new FormData(form).entries());
+        const created = await apiPost('/ports', values);
+        $('new-port-form').innerHTML = '';
+        state.selectedPort = created.id;
+        await loadInterfaces();
+        toast('端口已创建。');
+      } else if (action === 'review-port') {
+        await apiPost(`/port-revisions/${encodeURIComponent(form.dataset.revision)}/review`, {
+          decision: form.elements.decision.value,
+          note: form.elements.note.value
+        });
+        await loadInterfaces();
+        toast('端口核验已提交。');
+      } else if (action === 'add-port-revision') {
+        const values = Object.fromEntries(new FormData(form).entries());
+        await apiPost(`/ports/${encodeURIComponent(form.dataset.port)}/revisions`, values);
+        await loadInterfaces();
+        toast('端口候选修订已创建。');
+      } else if (action === 'create-connection') {
+        const values = Object.fromEntries(new FormData(form).entries());
+        if (!values.note) delete values.note;
+        await apiPost('/connections', values);
+        await loadInterfaces();
+        toast('连接已建立。');
+      }
+    } catch (error) {
+      if (submit) submit.disabled = false;
+      toast(error.message, true);
+    }
+  }
+
+  async function handleInterfaceClick(event) {
+    const button = event.target.closest('[data-action="verify-connection"]');
+    if (!button) return;
+    try {
+      await apiPost(`/connections/${encodeURIComponent(button.dataset.connection)}/verify`);
+      await loadInterfaces();
+      toast('连接已核验。');
+    } catch (error) {
       toast(error.message, true);
     }
   }
@@ -1455,6 +1644,24 @@
     const button = event.target.closest('[data-job]');
     if (button) showJob(button.dataset.job);
   });
+
+  document.getElementById('port-list').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-port]');
+    if (button) showPort(button.dataset.port);
+  });
+  $('new-port').addEventListener('click', () => {
+    if ($('new-port-form').innerHTML.trim()) {
+      $('new-port-form').innerHTML = '';
+    } else {
+      showNewPortForm();
+    }
+  });
+  $('new-port-form').addEventListener('submit', handleInterfaceSubmit);
+  $('new-port-form').addEventListener('click', (event) => {
+    if (event.target.closest('[data-cancel-port]')) $('new-port-form').innerHTML = '';
+  });
+  $('port-detail').addEventListener('submit', handleInterfaceSubmit);
+  $('port-detail').addEventListener('click', handleInterfaceClick);
 
   $('new-drawing').addEventListener('click', () => {
     if ($('new-drawing-form').innerHTML.trim()) {

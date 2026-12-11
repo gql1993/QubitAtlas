@@ -3010,6 +3010,109 @@ def create_v2_app(
             "revisions": [_port_revision_payload(item) for item in revisions],
         }
 
+    @app.get("/v1/interfaces")
+    def list_interfaces(
+        project_id: str | None = None, session: Session = Depends(_db)
+    ):
+        object_statement = select(m.Object)
+        if project_id is not None:
+            object_statement = object_statement.where(
+                m.Object.project_id == project_id
+            )
+        objects = {
+            obj.id: obj
+            for obj in session.scalars(object_statement).all()
+        }
+        port_statement = select(m.Port)
+        if project_id is not None:
+            port_statement = port_statement.where(
+                m.Port.object_id.in_(list(objects))
+            )
+        ports = {
+            port.id: port
+            for port in session.scalars(port_statement.order_by(m.Port.id)).all()
+        }
+        revision_statement = select(m.PortRevision).where(
+            m.PortRevision.port_id.in_(list(ports))
+        )
+        revisions = {
+            revision.id: revision
+            for revision in session.scalars(revision_statement).all()
+        }
+
+        def port_ref(revision_id: str) -> dict[str, Any] | None:
+            revision = revisions.get(revision_id)
+            if revision is None:
+                return None
+            port = ports.get(revision.port_id)
+            obj = objects.get(port.object_id) if port else None
+            return {
+                "revision_id": revision.id,
+                "revision_no": revision.revision_no,
+                "port_id": revision.port_id,
+                "port_name": port.name if port else None,
+                "object_id": obj.id if obj else None,
+                "object_name": obj.name if obj else None,
+                "direction": revision.direction,
+                "medium": revision.medium,
+                "quantity": revision.quantity,
+                "unit": revision.unit,
+                "reference_plane": revision.reference_plane,
+            }
+
+        connection_items = []
+        for connection in session.scalars(
+            select(m.Connection).order_by(m.Connection.id)
+        ).all():
+            source = port_ref(connection.from_port_revision_id)
+            target = port_ref(connection.to_port_revision_id)
+            if project_id is not None and (
+                source is None or source["object_id"] not in objects
+            ):
+                continue
+            connection_items.append(
+                {
+                    **_connection_payload(connection),
+                    "from": source,
+                    "to": target,
+                }
+            )
+
+        transfer_items = []
+        for transfer in session.scalars(
+            select(m.InternalTransfer).order_by(m.InternalTransfer.id)
+        ).all():
+            source = port_ref(transfer.from_port_revision_id)
+            target = port_ref(transfer.to_port_revision_id)
+            if project_id is not None and (
+                source is None or source["object_id"] not in objects
+            ):
+                continue
+            transfer_items.append(
+                {
+                    **_transfer_payload(transfer),
+                    "from": source,
+                    "to": target,
+                }
+            )
+
+        port_items = []
+        for port in ports.values():
+            revision_id = port.current_revision_id or port.candidate_revision_id
+            revision = revisions.get(revision_id) if revision_id else None
+            obj = objects.get(port.object_id)
+            port_items.append(
+                {
+                    **_port_payload(port, revision),
+                    "object_name": obj.name if obj else None,
+                }
+            )
+        return {
+            "ports": port_items,
+            "connections": connection_items,
+            "transfers": transfer_items,
+        }
+
     @app.post("/v1/connections", status_code=201)
     def create_connection(payload: ConnectionCreate, session: Session = Depends(_db)):
         source, source_port = _current_port_revision(
