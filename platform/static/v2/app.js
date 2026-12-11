@@ -2130,12 +2130,23 @@
             <strong>${esc(item.target_id)}</strong> <small>${esc(item.target_type)}</small>
             <div class="muted">${esc(item.causal_path.join(' → '))}</div>
             <div class="muted">${esc(item.reason)}</div>
+            ${item.overridden_by ? `<div class="muted">人工改判：原 ${esc(item.original_classification || '—')} · ${esc(item.override_note || '')}（${esc(item.overridden_by)}）</div>` : ''}
           </li>`).join('')}</ul>` : '<p class="muted">无受影响条目。</p>');
         if (latest.status === 'calculated') {
           parts.push(`
             <form class="form" data-action="confirm-impact" data-assessment="${esc(latest.id)}">
               <div class="field"><label>确认说明</label><input name="note" maxlength="2000"></div>
               <div class="actions"><button type="submit" class="primary">确认影响清单</button></div>
+            </form>`);
+        }
+        if (latest.items.length) {
+          parts.push(`
+            <h3>人工改判</h3>
+            <form class="form" data-action="override-impact" data-assessment="${esc(latest.id)}">
+              <div class="field"><label>条目</label><select name="item_id">${latest.items.map((item) => `<option value="${esc(item.id)}">${esc(item.target_type)} · ${esc(item.target_id)}（${esc(CLASS_LABEL[item.classification] || item.classification)}）</option>`).join('')}</select></div>
+              <div class="field"><label>改判为</label><select name="classification"><option value="recompute">需重算</option><option value="review">需复核</option><option value="valid">仍有效</option></select></div>
+              <div class="field"><label>说明 *</label><input name="note" required maxlength="2000"></div>
+              <div class="actions"><button type="submit">提交改判</button></div>
             </form>`);
         }
       }
@@ -2178,7 +2189,7 @@
   async function handleImpactSubmit(event) {
     const form = event.target;
     const action = form.dataset.action || form.id;
-    if (!['create-change-form', 'compute-impact', 'confirm-impact'].includes(action)) return;
+    if (!['create-change-form', 'compute-impact', 'confirm-impact', 'override-impact'].includes(action)) return;
     event.preventDefault();
     const submit = form.querySelector('[type="submit"]');
     if (submit) submit.disabled = true;
@@ -2208,6 +2219,16 @@
         });
         await loadImpact();
         toast('影响清单已确认。');
+      } else if (action === 'override-impact') {
+        await apiPost(
+          `/impact-items/${encodeURIComponent(form.elements.item_id.value)}/override`,
+          {
+            classification: form.elements.classification.value,
+            note: form.elements.note.value
+          }
+        );
+        await loadImpact();
+        toast('影响条目已改判。');
       }
     } catch (error) {
       if (submit) submit.disabled = false;

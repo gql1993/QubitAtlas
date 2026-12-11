@@ -1319,6 +1319,10 @@ class ImpactItem(IdMixin, CreatedAtMixin, Base):
     reason: Mapped[str] = mapped_column(Text, nullable=False)
     confirmed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     confirmation_note: Mapped[str | None] = mapped_column(Text)
+    original_classification: Mapped[str | None] = mapped_column(String(20))
+    overridden_by: Mapped[str | None] = mapped_column(String(80))
+    overridden_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    override_note: Mapped[str | None] = mapped_column(Text)
 
     __table_args__ = (
         CheckConstraint("classification IN ('recompute','review','valid')"),

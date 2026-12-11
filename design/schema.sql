@@ -946,6 +946,10 @@ CREATE TABLE impact_items (
     reason              text NOT NULL,
     confirmed           boolean NOT NULL DEFAULT false,
     confirmation_note   text,
+    original_classification varchar(20),
+    overridden_by       varchar(80),
+    overridden_at       timestamptz,
+    override_note       text,
     created_at          timestamptz NOT NULL DEFAULT now()
 );
 

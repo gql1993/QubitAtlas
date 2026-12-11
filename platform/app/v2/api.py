@@ -85,6 +85,11 @@ class ImpactConfirmRequest(BaseModel):
     note: str = Field(default="", max_length=4000)
 
 
+class ImpactOverrideRequest(BaseModel):
+    classification: Literal["recompute", "review", "valid"]
+    note: str = Field(min_length=1, max_length=2000)
+
+
 class DrawingCreate(BaseModel):
     project_id: str = Field(min_length=1, max_length=80)
     number: str | None = Field(default=None, max_length=80)
@@ -467,6 +472,10 @@ class ImpactItemOut(BaseModel):
     reason: str
     confirmed: bool
     confirmation_note: str | None
+    original_classification: str | None
+    overridden_by: str | None
+    overridden_at: datetime | None
+    override_note: str | None
 
 
 class ImpactAssessmentOut(BaseModel):
@@ -6375,6 +6384,46 @@ def create_v2_app(
         session.commit()
         session.refresh(assessment)
         return _assessment_out(session, assessment)
+
+    @app.post(
+        "/v1/impact-items/{item_id}/override",
+        response_model=ImpactItemOut,
+    )
+    def override_impact_item(
+        item_id: str,
+        payload: ImpactOverrideRequest,
+        session: Session = Depends(_db),
+        actor: Actor = Depends(require_roles("reviewer", "admin")),
+    ):
+        item = session.get(m.ImpactItem, item_id)
+        if item is None:
+            raise HTTPException(status_code=404, detail="impact item not found")
+        assessment = session.get(m.ImpactAssessment, item.assessment_id)
+        if assessment is None:
+            raise HTTPException(status_code=404, detail="impact assessment not found")
+        if assessment.status not in {"calculated", "confirmed"}:
+            raise HTTPException(
+                status_code=409,
+                detail="only calculated or confirmed assessments can be overridden",
+            )
+        previous = item.classification
+        if item.original_classification is None:
+            item.original_classification = previous
+        item.classification = payload.classification
+        item.overridden_by = actor.principal_id
+        item.overridden_at = datetime.now(timezone.utc)
+        item.override_note = payload.note.strip()
+        _audit(
+            session,
+            "override_impact_item",
+            "impact_item",
+            item.id,
+            f"{previous}->{payload.classification}: {payload.note.strip()}",
+            actor_id=actor.principal_id,
+        )
+        session.commit()
+        session.refresh(item)
+        return ImpactItemOut.model_validate(item)
 
     @app.get("/v1/audit-events")
     def list_audit_events(

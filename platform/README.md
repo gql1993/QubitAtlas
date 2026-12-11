@@ -81,7 +81,7 @@ python -m uvicorn app.v2.main:app --host 127.0.0.1 --port 8766
 
 `seed_v2_demo.py` 可重复执行：数据库已有工程对象时会跳过导入。
 
-当前完整测试集为 **101 项通过**：原有 14 项 MVP 测试、5 项黄金案例/影响结构测试、4 项迁移与审计不可变测试、71 项 `/v1` API/UI/解析/差异/DRC/CAD/主数据测试、3 项内容寻址存储测试、3 项数据库备份/恢复测试、1 项 PostgreSQL DDL 编译测试。现有 `data/platform.sqlite3` 的迁移副本已验证：22 个对象、22 个对象修订、12 个端口、6 条连接、6 个模型合同、5 条交付边、4 张图纸、2 个候选修订、2 个文件均进入目标表；16 张旧表仍以 `legacy_*` 保留。`0003` 校验通过后，删除 `legacy_*` 仍需单独审批，不在自动迁移中执行。
+当前完整测试集为 **102 项通过**：原有 14 项 MVP 测试、5 项黄金案例/影响结构测试、5 项迁移与审计不可变测试、71 项 `/v1` API/UI/解析/差异/DRC/CAD/主数据测试、3 项内容寻址存储测试、3 项数据库备份/恢复测试、1 项 PostgreSQL DDL 编译测试。现有 `data/platform.sqlite3` 的迁移副本已验证：22 个对象、22 个对象修订、12 个端口、6 条连接、6 个模型合同、5 条交付边、4 张图纸、2 个候选修订、2 个文件均进入目标表；16 张旧表仍以 `legacy_*` 保留。`0003` 校验通过后，删除 `legacy_*` 仍需单独审批，不在自动迁移中执行。
 
 `/v1` API 当前端点：
 
@@ -213,6 +213,7 @@ python -m uvicorn app.v2.main:app --host 127.0.0.1 --port 8766
 | `GET` | `/v1/impact-assessments?change_id=` | 按变更单查询影响评估历史 |
 | `GET` | `/v1/impact-assessments/{id}` | 查询影响清单 |
 | `POST` | `/v1/impact-assessments/{id}/confirm` | 确认影响清单并写审计事件 |
+| `POST` | `/v1/impact-items/{id}/override` | reviewer 人工改判条目，保留原判定与说明 |
 
 文件按 SHA-256 保存到 `data/`（可用 `PLATFORM_V2_DATA_DIR` 覆盖）。发布 PDF 由外部 CAD 工具生成后上传，平台不伪造几何出图。
 
@@ -258,7 +259,7 @@ python scripts/upload_100mb_check.py
 python scripts/e2e_ui_smoke.py
 ```
 
-`e2e_ui_smoke.py` 使用 Playwright 驱动本机 Chrome：打开 `/ui/`、验证对象追溯与对象新增、创建并核验跨对象端口与连接、创建模型合同并核验交付边、通过页面新增图纸、上传初始源文件、四项核验、创建变更单、回传变更文件、再次核验、创建并冻结基线、上传 PDF 并发布，刷新页面验证发布记录可恢复，在交付页创建芯片设计交付、上传 DXF 与 GDS、解析文件、运行自动核验与 GDS DRC 并完成六项核验，在仿真页运行 scqubits Transmon 求解，创建并批准基准算例后复算偏差，在测次页保存 `flux_phi0` 条件、运行预测—实测对照并登记/核验拟合结果，在参数页创建并裁决参数字典条目、登记并批准标定记录，在主数据页完成需求修订、核验、分配、BOM 录入与对象定义创建，并用模板创建对象实例，最后在变更影响页创建变更单、计算影响清单并确认，并在审计页按动作查询审计事件、查看已发布结果来源链覆盖率。
+`e2e_ui_smoke.py` 使用 Playwright 驱动本机 Chrome：打开 `/ui/`、验证对象追溯与对象新增、创建并核验跨对象端口与连接、创建模型合同并核验交付边、通过页面新增图纸、上传初始源文件、四项核验、创建变更单、回传变更文件、再次核验、创建并冻结基线、上传 PDF 并发布，刷新页面验证发布记录可恢复，在交付页创建芯片设计交付、上传 DXF 与 GDS、解析文件、运行自动核验与 GDS DRC 并完成六项核验，在仿真页运行 scqubits Transmon 求解，创建并批准基准算例后复算偏差，在测次页保存 `flux_phi0` 条件、运行预测—实测对照并登记/核验拟合结果，在参数页创建并裁决参数字典条目、登记并批准标定记录，在主数据页完成需求修订、核验、分配、BOM 录入与对象定义创建，并用模板创建对象实例，最后在变更影响页创建变更单、计算影响清单、确认并人工改判条目，并在审计页按动作查询审计事件、查看已发布结果来源链覆盖率。
 
 CI 配置位于 [.github/workflows/ci.yml](../.github/workflows/ci.yml)：Ubuntu 上运行完整 pytest，在独立 job 中安装 Playwright Chromium 后运行浏览器 E2E，并启动 PostgreSQL 16 服务运行迁移演练。
 
@@ -269,7 +270,7 @@ $env:PLATFORM_POSTGRES_URL = "postgresql+psycopg://postgres:postgres@localhost:5
 python scripts/postgres_rehearsal.py
 ```
 
-脚本执行 Alembic 0001→0007，检查表数量、参考数据、审计 append-only 触发器，并输出 JSON 报告。
+脚本执行 Alembic 0001→0008，检查表数量、参考数据、审计 append-only 触发器，并输出 JSON 报告。
 
 本地演练环境：
 

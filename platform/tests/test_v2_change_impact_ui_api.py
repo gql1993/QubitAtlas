@@ -108,6 +108,26 @@ def test_change_request_list_and_assessment_lifecycle(tmp_path):
     assert refreshed[0]["status"] == "confirmed"
     assert refreshed[0]["confirmed_by"]
 
+    item = confirmed.json()["items"][0]
+    override = client.post(
+        f"/v1/impact-items/{item['id']}/override",
+        json={"classification": "valid", "note": "人工确认无需重算"},
+    )
+    assert override.status_code == 200, override.text
+    overridden = override.json()
+    assert overridden["classification"] == "valid"
+    assert overridden["original_classification"] == "review"
+    assert overridden["overridden_by"] == refreshed[0]["confirmed_by"]
+    assert overridden["override_note"] == "人工确认无需重算"
+    assert client.post(
+        f"/v1/impact-items/{item['id']}/override",
+        json={"classification": "valid"},
+    ).status_code == 422
+    assert client.post(
+        "/v1/impact-items/IMP-MISSING/override",
+        json={"classification": "valid", "note": "missing"},
+    ).status_code == 404
+
     audit = client.get(
         "/v1/audit-events",
         params={"action": "confirm_impact", "entity_id": assessment["id"]},
@@ -116,6 +136,11 @@ def test_change_request_list_and_assessment_lifecycle(tmp_path):
     events = audit.json()["items"]
     assert events and events[0]["entity_id"] == assessment["id"]
     assert events[0]["actor_id"] == refreshed[0]["confirmed_by"]
+    override_events = client.get(
+        "/v1/audit-events",
+        params={"action": "override_impact_item", "entity_id": item["id"]},
+    ).json()["items"]
+    assert override_events and "review->valid" in override_events[0]["reason"]
 
     assert client.get(
         "/v1/impact-assessments", params={"change_id": "CHG-MISSING"}

@@ -130,6 +130,41 @@ def test_empty_database_upgrades_to_target_schema(tmp_path, monkeypatch):
     engine.dispose()
 
 
+def test_impact_override_columns_roundtrip(tmp_path, monkeypatch):
+    db_path = tmp_path / "impact_override.db"
+    config = _alembic_config(db_path, monkeypatch)
+    expected = {
+        "original_classification",
+        "overridden_by",
+        "overridden_at",
+        "override_note",
+    }
+
+    command.upgrade(config, "head")
+    engine = create_engine(f"sqlite:///{db_path.as_posix()}")
+    columns = {
+        column["name"] for column in inspect(engine).get_columns("impact_items")
+    }
+    assert expected <= columns
+    engine.dispose()
+
+    command.downgrade(config, "0007_audit_immutable")
+    engine = create_engine(f"sqlite:///{db_path.as_posix()}")
+    columns = {
+        column["name"] for column in inspect(engine).get_columns("impact_items")
+    }
+    assert not (expected & columns)
+    engine.dispose()
+
+    command.upgrade(config, "head")
+    engine = create_engine(f"sqlite:///{db_path.as_posix()}")
+    columns = {
+        column["name"] for column in inspect(engine).get_columns("impact_items")
+    }
+    assert expected <= columns
+    engine.dispose()
+
+
 def test_existing_mvp_database_is_preserved_and_backfilled(tmp_path, monkeypatch):
     db_path = tmp_path / "existing.db"
     _create_legacy_db(db_path)

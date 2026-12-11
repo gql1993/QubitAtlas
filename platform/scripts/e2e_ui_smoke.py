@@ -768,6 +768,20 @@ def main() -> None:
                 page.wait_for_function(
                     "document.getElementById('change-detail').textContent.includes('影响清单 · confirmed')"
                 )
+                page.select_option(
+                    '#change-detail form[data-action="override-impact"] select[name="classification"]',
+                    "valid",
+                )
+                page.fill(
+                    '#change-detail form[data-action="override-impact"] input[name="note"]',
+                    "E2E 人工改判",
+                )
+                page.click(
+                    '#change-detail form[data-action="override-impact"] button[type="submit"]'
+                )
+                page.wait_for_function(
+                    "document.getElementById('change-detail').textContent.includes('E2E 人工改判')"
+                )
 
                 page.click('[data-view="audit"]')
                 page.wait_for_function(
