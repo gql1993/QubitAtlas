@@ -507,6 +507,12 @@ def main() -> None:
                 page.wait_for_function(
                     "document.getElementById('measurement-detail').textContent.includes('flux_phi0 = 0.5')"
                 )
+                page.click(
+                    '#measurement-detail button[data-action="compare-measurement"]'
+                )
+                page.wait_for_function(
+                    "document.getElementById('measurement-detail').textContent.includes('允许对照')"
+                )
 
                 page.click('[data-view="parameters"]')
                 page.wait_for_selector("#new-parameter")

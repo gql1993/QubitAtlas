@@ -17,6 +17,7 @@
     measurements: [],
     samples: [],
     parameters: [],
+    comparison: null,
     requirements: [],
     configurations: [],
     definitions: [],
@@ -1405,6 +1406,26 @@
       : '<p class="empty">暂无测次。</p>';
   }
 
+  function renderComparison(data) {
+    const parts = [];
+    parts.push(`<div class="row"><span>允许对照</span><span class="badge ${data.comparison_allowed ? 'green' : 'orange'}">${data.comparison_allowed ? '是' : '否'}</span></div>`);
+    if ((data.mapping_required || []).length) {
+      parts.push(`<div class="row"><span>待映射条件</span><span>${esc(data.mapping_required.join('、'))}</span></div>`);
+    }
+    Object.entries(data.condition_match || {}).forEach(([key, value]) => {
+      const label = value === true ? '匹配' : value === false ? '不匹配' : '未提供';
+      parts.push(`<div class="row"><span>${esc(key)}</span><span class="badge ${value === true ? 'green' : value === false ? 'red' : 'orange'}">${label}</span></div>`);
+    });
+    const prediction = data.prediction || {};
+    if (Object.keys(prediction).length) {
+      parts.push(`<div class="row"><span>模型预测</span><span>${esc(JSON.stringify(prediction))}</span></div>`);
+    }
+    if (data.note) {
+      parts.push(`<div class="muted">${esc(data.note)}</div>`);
+    }
+    return parts.join('');
+  }
+
   function renderMeasurement(detail) {
     const parts = [];
     parts.push(`<div class="row"><strong>${esc(detail.kind)} · <code>${esc(detail.id)}</code></strong><span class="badge ${detail.status === 'verified' ? 'green' : 'orange'}">${esc(detail.status)}</span></div>`);
@@ -1437,6 +1458,21 @@
         <div class="field"><label>备注</label><input name="note" maxlength="2000"></div>
         <div class="actions"><button type="submit" class="primary">保存条件</button></div>
       </form>`);
+
+    const comparison = state.comparison?.measurementId === detail.id
+      ? state.comparison.data
+      : null;
+    parts.push(`<h3>预测—实测对照</h3>`);
+    parts.push(`<div class="actions"><button type="button" data-action="compare-measurement" data-measurement="${esc(detail.id)}">运行对照</button></div>`);
+    parts.push(`
+      <form class="form" data-action="map-comparison" data-measurement="${esc(detail.id)}">
+        <div class="field"><label>温度偏移 (K)</label><input name="temperature_offset_k" type="number" step="any" value="0"></div>
+        <div class="field"><label>功率偏移 (dB)</label><input name="power_offset_db" type="number" step="any" value="0"></div>
+        <div class="field"><label>磁通偏移 (Φ0)</label><input name="flux_offset_phi0" type="number" step="any" value="0"></div>
+        <div class="field"><label>参考面</label><input name="reference_plane" maxlength="200"></div>
+        <div class="actions"><button type="submit">应用映射后对照</button></div>
+      </form>`);
+    parts.push(comparison ? renderComparison(comparison) : '<p class="muted">尚未运行对照。</p>');
     return parts.join('');
   }
 
@@ -1456,21 +1492,37 @@
 
   async function handleMeasurementSubmit(event) {
     const form = event.target;
-    if (form.dataset.action !== 'add-condition') return;
+    const action = form.dataset.action;
+    if (!['add-condition', 'map-comparison'].includes(action)) return;
     event.preventDefault();
     const submit = form.querySelector('[type="submit"]');
     if (submit) submit.disabled = true;
     const measurementId = form.dataset.measurement;
     try {
       const values = Object.fromEntries(new FormData(form).entries());
-      await apiPost(`/measurement-runs/${encodeURIComponent(measurementId)}/conditions`, {
-        name: values.name,
-        value: Number(values.value),
-        unit: values.unit || null,
-        source: values.source || null,
-        note: values.note || null
-      });
-      toast('测次条件已保存。');
+      if (action === 'add-condition') {
+        await apiPost(`/measurement-runs/${encodeURIComponent(measurementId)}/conditions`, {
+          name: values.name,
+          value: Number(values.value),
+          unit: values.unit || null,
+          source: values.source || null,
+          note: values.note || null
+        });
+        toast('测次条件已保存。');
+      } else {
+        const payload = {
+          temperature_offset_k: Number(values.temperature_offset_k || 0),
+          power_offset_db: Number(values.power_offset_db || 0),
+          flux_offset_phi0: Number(values.flux_offset_phi0 || 0)
+        };
+        if (values.reference_plane) payload.reference_plane = values.reference_plane;
+        const data = await apiPost(
+          `/measurement-runs/${encodeURIComponent(measurementId)}/comparison`,
+          payload
+        );
+        state.comparison = { measurementId, data };
+        toast('映射后的对照已更新。');
+      }
       await showMeasurement(measurementId);
     } catch (error) {
       if (submit) submit.disabled = false;
@@ -1479,6 +1531,21 @@
   }
 
   async function handleMeasurementClick(event) {
+    const compareButton = event.target.closest('[data-action="compare-measurement"]');
+    if (compareButton) {
+      const measurementId = compareButton.dataset.measurement;
+      try {
+        const data = await api(
+          `/measurement-runs/${encodeURIComponent(measurementId)}/comparison`
+        );
+        state.comparison = { measurementId, data };
+        await showMeasurement(measurementId);
+        toast('预测—实测对照已计算。');
+      } catch (error) {
+        toast(error.message, true);
+      }
+      return;
+    }
     const button = event.target.closest('[data-action="delete-condition"]');
     if (!button) return;
     const measurementId = button.dataset.measurement;
