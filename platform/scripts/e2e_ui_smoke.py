@@ -192,6 +192,55 @@ def main() -> None:
                 page.screenshot(path=str(root / "e2e.png"), full_page=True)
                 assert "当前修订" in page.locator("#drawing-detail").inner_text()
 
+                page.click('[data-view="deliveries"]')
+                page.wait_for_selector("#new-delivery")
+                page.click("#new-delivery")
+                page.wait_for_selector("#create-delivery-form")
+                page.fill(
+                    '#create-delivery-form input[name="name"]',
+                    "E2E 结工艺交付",
+                )
+                page.select_option(
+                    '#create-delivery-form select[name="object_id"]', "OBJ-JJA"
+                )
+                page.click('#create-delivery-form button[type="submit"]')
+                page.wait_for_function(
+                    "document.getElementById('delivery-detail').textContent.includes('E2E 结工艺交付')"
+                )
+                page.wait_for_selector(
+                    '#delivery-detail form[data-action="upload-delivery-revision"]'
+                )
+                page.set_input_files(
+                    '#delivery-detail form[data-action="upload-delivery-revision"] input[name="files"]',
+                    str(source),
+                )
+                page.fill(
+                    '#delivery-detail form[data-action="upload-delivery-revision"] input[name="external_revision"]',
+                    "E2E-DREV-A",
+                )
+                page.fill(
+                    '#delivery-detail form[data-action="upload-delivery-revision"] input[name="units"]',
+                    "mm",
+                )
+                page.click(
+                    '#delivery-detail form[data-action="upload-delivery-revision"] button[type="submit"]'
+                )
+                page.wait_for_selector(
+                    '#delivery-detail form[data-action="validate-delivery"]'
+                )
+                page.click(
+                    '#delivery-detail button[data-action="inspect-delivery"]'
+                )
+                page.wait_for_function(
+                    "document.getElementById('inspection-result').textContent.includes('e2e_timing.dxf')"
+                )
+                page.click(
+                    '#delivery-detail form[data-action="validate-delivery"] button[type="submit"]'
+                )
+                page.wait_for_function(
+                    "document.getElementById('delivery-detail').textContent.includes('verified')"
+                )
+
                 page.click('[data-view="simulations"]')
                 page.wait_for_selector("#new-simulation")
                 page.click("#new-simulation")

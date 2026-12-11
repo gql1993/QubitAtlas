@@ -7,6 +7,7 @@
     token: localStorage.getItem('v2.token') || '',
     objects: [],
     drawings: [],
+    deliveries: [],
     simulations: [],
     measurements: [],
     samples: [],
@@ -17,6 +18,7 @@
     jobs: [],
     selectedObject: null,
     selectedDrawing: null,
+    selectedDelivery: null,
     selectedSimulation: null,
     selectedMeasurement: null,
     selectedRequirement: null,
@@ -43,7 +45,7 @@
 
   // Monotonic render tokens: an in-flight fetch must not repaint the detail
   // panel after a newer selection (or after the user started editing it).
-  const renderSeq = { requirement: 0, configuration: 0, definition: 0, change: 0, simulation: 0 };
+  const renderSeq = { requirement: 0, configuration: 0, definition: 0, change: 0, simulation: 0, delivery: 0 };
 
   let toastTimer;
   function toast(message, isError = false) {
@@ -111,6 +113,7 @@
     try {
       if (state.view === 'objects') await loadObjects();
       if (state.view === 'drawings') await loadDrawings();
+      if (state.view === 'deliveries') await loadDeliveries();
       if (state.view === 'simulations') await loadSimulations();
       if (state.view === 'measurements') await loadMeasurements();
       if (state.view === 'master') await loadMaster();
@@ -505,6 +508,171 @@
       $('drawing-detail').innerHTML = parts.join('');
     } catch (error) {
       $('drawing-detail').innerHTML = `<p class="empty">${esc(error.message)}</p>`;
+      toast(error.message, true);
+    }
+  }
+
+  const DELIVERY_CHECK_LABEL = {
+    source: '来源与文件', units: '单位', layers: '层表',
+    topcell: 'TOPCELL', ports: '端口', diff: '差异说明'
+  };
+
+  async function loadDeliveries() {
+    const data = await api(`/design-deliveries?project_id=${encodeURIComponent(state.project)}`);
+    state.deliveries = data.items || [];
+    $('delivery-count').textContent = `${state.deliveries.length} 项`;
+    if (!state.deliveries.some((item) => item.id === state.selectedDelivery)) {
+      state.selectedDelivery = state.deliveries[0]?.id || null;
+    }
+    $('delivery-list').innerHTML = state.deliveries.length
+      ? state.deliveries.map((item) => `
+        <button type="button" class="item ${state.selectedDelivery === item.id ? 'selected' : ''}" data-delivery="${esc(item.id)}">
+          <strong>${esc(item.name)}</strong>
+          <small>${esc(item.object_id)} · ${esc(item.status)} · ${esc(item.id)}</small>
+        </button>`).join('')
+      : '<p class="empty">暂无设计交付。</p>';
+    if (state.selectedDelivery) {
+      await showDelivery(state.selectedDelivery);
+    } else {
+      $('delivery-detail').innerHTML = '<p class="muted">选择交付查看修订、文件与核验。</p>';
+    }
+  }
+
+  async function showDelivery(id) {
+    state.selectedDelivery = id;
+    const seq = ++renderSeq.delivery;
+    document.querySelectorAll('[data-delivery]').forEach((node) => {
+      node.classList.toggle('selected', node.dataset.delivery === id);
+    });
+    try {
+      const detail = await api(`/design-deliveries/${encodeURIComponent(id)}`);
+      if (seq !== renderSeq.delivery) return;
+      const delivery = detail.delivery;
+      const revisions = detail.revisions || [];
+      const parts = [];
+      parts.push(`<div class="row"><strong>${esc(delivery.name)}</strong><span class="badge ${delivery.status === 'verified' ? 'green' : 'orange'}">${esc(delivery.status)}</span></div>`);
+      parts.push(`<div class="row"><span>对象</span><code>${esc(delivery.object_id)}</code></div>`);
+      parts.push(`<div class="row"><span>当前版</span><code>${esc(delivery.current_revision_id || '无')}</code></div>`);
+      parts.push(`<div class="row"><span>候选版</span><code>${esc(delivery.candidate_revision_id || '无')}</code></div>`);
+      parts.push(`<h3>修订 (${revisions.length})</h3>`);
+      parts.push(revisions.length ? `<ul>${revisions.map((revision) => `
+        <li>
+          <strong>${esc(revision.external_revision)}</strong> · <code>${esc(revision.id)}</code>
+          <span class="badge ${revision.status === 'verified' ? 'green' : 'orange'}">${esc(revision.status)}</span>
+          <div class="muted">${esc(revision.units || '单位未声明')} · ${esc(revision.topcell || 'TOPCELL 未声明')}</div>
+          <div class="muted">${(revision.files || []).map((file) => `${esc(file.filename)} (${esc(file.role)})`).join('；') || '无文件'}</div>
+          <div class="actions"><button type="button" data-action="inspect-delivery" data-revision="${esc(revision.id)}">解析文件</button></div>
+        </li>`).join('')}</ul>` : '<p class="muted">暂无修订。</p>');
+
+      const candidate = revisions.find((item) => item.id === delivery.candidate_revision_id);
+      if (candidate) {
+        parts.push(`<h3>核验候选 ${esc(candidate.external_revision)}</h3>`);
+        parts.push(`<form class="form" data-action="validate-delivery" data-revision="${esc(candidate.id)}">
+          ${['source', 'units', 'layers', 'topcell', 'ports', 'diff'].map((key) => `
+            <div class="field"><label>${esc(DELIVERY_CHECK_LABEL[key])}</label><select name="${key}">
+              <option value="pass">通过</option><option value="fail">不通过</option><option value="na">不适用</option>
+            </select></div>`).join('')}
+          <div class="field"><label>结论</label><select name="decision"><option value="accept">接收</option><option value="reject">退回</option></select></div>
+          <div class="field"><label>说明</label><input name="note" maxlength="2000"></div>
+          <div class="actions"><button type="submit" class="primary">提交核验</button></div>
+        </form>`);
+      }
+
+      parts.push(`<h3>上传交付修订</h3>
+        <form class="form" data-action="upload-delivery-revision" data-delivery="${esc(id)}">
+          <div class="field"><label>外部修订号 *</label><input name="external_revision" required maxlength="120"></div>
+          <div class="field"><label>单位</label><input name="units" maxlength="40" placeholder="mm / um"></div>
+          <div class="field"><label>TOPCELL</label><input name="topcell" maxlength="120"></div>
+          <div class="field"><label>层表 JSON</label><textarea name="layer_table">{}</textarea></div>
+          <div class="field"><label>端口表 JSON</label><textarea name="port_list">{}</textarea></div>
+          <div class="field"><label>差异说明</label><textarea name="diff_note" maxlength="2000"></textarea></div>
+          <div class="field"><label>文件 *</label><input name="files" type="file" multiple required></div>
+          <div class="actions"><button type="submit" class="primary">上传修订</button></div>
+        </form>`);
+      parts.push('<div id="inspection-result"></div>');
+      $('delivery-detail').innerHTML = parts.join('');
+      const candidateForm = document.querySelector(
+        '#delivery-detail form[data-action="validate-delivery"]'
+      );
+      if (candidateForm) {
+        candidateForm.elements.ports.value = 'na';
+        candidateForm.elements.diff.value = 'na';
+      }
+    } catch (error) {
+      if (seq !== renderSeq.delivery) return;
+      $('delivery-detail').innerHTML = `<p class="empty">${esc(error.message)}</p>`;
+      toast(error.message, true);
+    }
+  }
+
+  async function showNewDeliveryForm() {
+    await ensureObjects();
+    $('new-delivery-form').innerHTML = `
+      <form class="form" id="create-delivery-form">
+        <div class="field"><label>交付名称 *</label><input name="name" required maxlength="200"></div>
+        <div class="field"><label>对象</label><select name="object_id">${objectOptions()}</select></div>
+        <div class="field"><label>工具 ID</label><input name="tool_id" maxlength="80"></div>
+        <div class="actions"><button type="submit" class="primary">创建交付</button><button type="button" data-cancel-delivery>取消</button></div>
+      </form>`;
+  }
+
+  async function handleDeliverySubmit(event) {
+    const form = event.target;
+    const action = form.dataset.action || form.id;
+    if (!['create-delivery-form', 'validate-delivery', 'upload-delivery-revision'].includes(action)) return;
+    event.preventDefault();
+    const submit = form.querySelector('[type="submit"]');
+    if (submit) submit.disabled = true;
+    try {
+      if (action === 'create-delivery-form') {
+        const values = Object.fromEntries(new FormData(form).entries());
+        if (!values.tool_id) delete values.tool_id;
+        const created = await apiPost('/design-deliveries', {
+          ...values,
+          project_id: state.project
+        });
+        $('new-delivery-form').innerHTML = '';
+        state.selectedDelivery = created.id;
+        await loadDeliveries();
+        toast('设计交付已创建。');
+      } else if (action === 'validate-delivery') {
+        const checks = {};
+        ['source', 'units', 'layers', 'topcell', 'ports', 'diff'].forEach((key) => {
+          checks[key] = form.elements[key].value;
+        });
+        await apiPost(`/design-delivery-revisions/${encodeURIComponent(form.dataset.revision)}/validate`, {
+          decision: form.elements.decision.value,
+          checks,
+          note: form.elements.note.value
+        });
+        await loadDeliveries();
+        toast('交付核验已提交。');
+      } else if (action === 'upload-delivery-revision') {
+        await apiUpload(
+          `/design-deliveries/${encodeURIComponent(form.dataset.delivery)}/revisions`,
+          new FormData(form)
+        );
+        await loadDeliveries();
+        toast('交付修订已上传，等待核验。');
+      }
+    } catch (error) {
+      if (submit) submit.disabled = false;
+      toast(error.message, true);
+    }
+  }
+
+  async function handleDeliveryClick(event) {
+    const button = event.target.closest('[data-action="inspect-delivery"]');
+    if (!button) return;
+    try {
+      const data = await api(
+        `/design-delivery-revisions/${encodeURIComponent(button.dataset.revision)}/inspection`
+      );
+      const target = $('inspection-result');
+      if (target) {
+        target.innerHTML = `<h3>文件解析</h3><pre>${esc(JSON.stringify(data.files || [], null, 2))}</pre>`;
+      }
+    } catch (error) {
       toast(error.message, true);
     }
   }
@@ -1303,6 +1471,24 @@
   });
   $('drawing-detail').addEventListener('submit', handleDrawingSubmit);
   $('drawing-detail').addEventListener('click', handleDrawingClick);
+
+  document.getElementById('delivery-list').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-delivery]');
+    if (button) showDelivery(button.dataset.delivery);
+  });
+  $('new-delivery').addEventListener('click', () => {
+    if ($('new-delivery-form').innerHTML.trim()) {
+      $('new-delivery-form').innerHTML = '';
+    } else {
+      showNewDeliveryForm();
+    }
+  });
+  $('new-delivery-form').addEventListener('submit', handleDeliverySubmit);
+  $('new-delivery-form').addEventListener('click', (event) => {
+    if (event.target.closest('[data-cancel-delivery]')) $('new-delivery-form').innerHTML = '';
+  });
+  $('delivery-detail').addEventListener('submit', handleDeliverySubmit);
+  $('delivery-detail').addEventListener('click', handleDeliveryClick);
 
   document.getElementById('simulation-list').addEventListener('click', (event) => {
     const button = event.target.closest('[data-simulation]');
