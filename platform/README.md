@@ -114,6 +114,7 @@ python -m uvicorn app.v2.main:app --host 127.0.0.1 --port 8766
 | `POST` | `/v1/ports` | 新增端口与候选合同 |
 | `GET` | `/v1/ports/{port_id}` | 端口详情与修订历史 |
 | `GET` | `/v1/interfaces` | 端口、跨对象连接与内部传递总览（含对象/端口名称解析） |
+| `GET` | `/v1/interfaces/stale` | 版本过期的连接与内部传递 |
 | `POST` | `/v1/ports/{port_id}/revisions` | 新增端口候选修订 |
 | `POST` | `/v1/port-revisions/{revision_id}/review` | 核验端口修订，旧连接自动标记过期 |
 | `POST` | `/v1/connections` | 建立跨对象连接 |

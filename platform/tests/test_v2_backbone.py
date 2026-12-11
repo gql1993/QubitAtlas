@@ -267,6 +267,17 @@ def test_ports_connections_and_stale_detection(tmp_path):
         assert stored is not None
         assert stored.status == "stale"
 
+    stale = client.get(
+        "/v1/interfaces/stale", params={"project_id": "PRJ-SQ01"}
+    )
+    assert stale.status_code == 200, stale.text
+    stale_connection = next(
+        item for item in stale.json()["connections"] if item["id"] == connection_id
+    )
+    assert stale_connection["status"] == "stale"
+    assert stale_connection["from"]["port_name"] == "API.WAVE.OUT"
+    assert stale_connection["to"]["object_id"] == "OBJ-CRYO-IN"
+
     # Cross-object connection with a different unit is rejected.
     bad_port_id, bad_rev = _create_port(client, "OBJ-CRYO-IN", "API.CIN.BAD", "input", unit="A")
     bad = client.post(

@@ -3187,6 +3187,24 @@ def create_v2_app(
             "transfers": transfer_items,
         }
 
+    @app.get("/v1/interfaces/stale")
+    def list_stale_interfaces(
+        project_id: str | None = None, session: Session = Depends(_db)
+    ):
+        overview = list_interfaces(project_id=project_id, session=session)
+        return {
+            "connections": [
+                item
+                for item in overview["connections"]
+                if item["status"] == "stale"
+            ],
+            "transfers": [
+                item
+                for item in overview["transfers"]
+                if item["status"] == "stale"
+            ],
+        }
+
     @app.post("/v1/connections", status_code=201)
     def create_connection(payload: ConnectionCreate, session: Session = Depends(_db)):
         source, source_port = _current_port_revision(
