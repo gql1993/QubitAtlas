@@ -74,6 +74,14 @@ def test_requirement_revision_review_and_allocation(tmp_path):
         },
     )
     assert allocation.status_code == 201, allocation.text
+    assert client.post(
+        f"/v1/requirement-revisions/{revision_id}/allocations",
+        json={
+            "object_id": "OBJ-Q1",
+            "allocation_type": "target",
+            "condition": {"temperature_k": 0.02},
+        },
+    ).status_code == 409
 
     detail = client.get("/v1/requirements/REQ-API-001")
     assert detail.status_code == 200

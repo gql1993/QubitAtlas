@@ -101,7 +101,7 @@ python -m uvicorn app.v2.main:app --host 127.0.0.1 --port 8766
 | `GET` | `/v1/requirements/{id}` | 需求详情、修订与分配 |
 | `POST` | `/v1/requirements/{id}/revisions` | 新增需求修订 |
 | `POST` | `/v1/requirement-revisions/{id}/review` | 核验需求修订 |
-| `POST` | `/v1/requirement-revisions/{id}/allocations` | 分配需求并生成依赖边 |
+| `POST` | `/v1/requirement-revisions/{id}/allocations` | 分配需求并生成依赖边；重复分配返回 409 |
 | `POST` | `/v1/configurations` | 新建设计/制造/测试配置 |
 | `GET` | `/v1/configurations` | 配置列表 |
 | `POST` | `/v1/bom-items` | 新增 BOM 项；校验项目一致性、重复行与循环引用 |

@@ -5834,6 +5834,19 @@ def create_v2_app(
             raise HTTPException(status_code=409, detail="requirement revision is not current")
         if session.get(m.Object, payload.object_id) is None:
             raise HTTPException(status_code=422, detail="unknown object_id")
+        duplicate = session.scalar(
+            select(m.RequirementAllocation.id).where(
+                m.RequirementAllocation.requirement_revision_id == revision.id,
+                m.RequirementAllocation.object_id == payload.object_id,
+                m.RequirementAllocation.allocation_type
+                == payload.allocation_type,
+                m.RequirementAllocation.status == "active",
+            )
+        )
+        if duplicate is not None:
+            raise HTTPException(
+                status_code=409, detail="allocation already exists"
+            )
         allocation_id = payload.id or "RA-" + uuid4().hex[:12]
         if session.get(m.RequirementAllocation, allocation_id) is not None:
             raise HTTPException(status_code=409, detail="allocation ID already exists")
