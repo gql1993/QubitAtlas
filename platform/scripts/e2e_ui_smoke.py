@@ -25,6 +25,8 @@ from urllib.request import urlopen
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import gdstk
+
 from app.v2.db import create_engine_for_url, create_schema, make_session_factory
 from app.v2.seed import seed_golden_cases
 
@@ -357,6 +359,12 @@ def main() -> None:
                     '#delivery-detail form[data-action="validate-delivery"]'
                 )
                 page.click(
+                    '#delivery-detail button[data-action="auto-check-delivery"]'
+                )
+                page.wait_for_function(
+                    "document.getElementById('inspection-result').textContent.includes('checks')"
+                )
+                page.click(
                     '#delivery-detail button[data-action="inspect-delivery"]'
                 )
                 page.wait_for_function(
@@ -368,6 +376,58 @@ def main() -> None:
                 page.wait_for_function(
                     "document.getElementById('delivery-detail').textContent.includes('verified')"
                 )
+
+                layout = gdstk.Library(unit=1e-6, precision=1e-9)
+                top = layout.new_cell("TOP")
+                top.add(gdstk.rectangle((0, 0), (1, 1), layer=1, datatype=0))
+                gds = root / "e2e_layout.gds"
+                layout.write_gds(str(gds))
+
+                page.click("#new-delivery")
+                page.wait_for_selector("#create-delivery-form")
+                page.fill(
+                    '#create-delivery-form input[name="name"]',
+                    "E2E GDS 交付",
+                )
+                page.select_option(
+                    '#create-delivery-form select[name="object_id"]', "OBJ-CHIP"
+                )
+                page.click('#create-delivery-form button[type="submit"]')
+                page.wait_for_function(
+                    "document.getElementById('delivery-detail').textContent.includes('E2E GDS 交付')"
+                )
+                page.wait_for_selector(
+                    '#delivery-detail form[data-action="upload-delivery-revision"]'
+                )
+                page.set_input_files(
+                    '#delivery-detail form[data-action="upload-delivery-revision"] input[name="files"]',
+                    str(gds),
+                )
+                page.fill(
+                    '#delivery-detail form[data-action="upload-delivery-revision"] input[name="external_revision"]',
+                    "E2E-GDS-A",
+                )
+                page.fill(
+                    '#delivery-detail form[data-action="upload-delivery-revision"] input[name="units"]',
+                    "um",
+                )
+                page.click(
+                    '#delivery-detail form[data-action="upload-delivery-revision"] button[type="submit"]'
+                )
+                page.wait_for_selector(
+                    '#delivery-detail form[data-action="drc-delivery"]'
+                )
+                page.fill(
+                    '#delivery-detail form[data-action="drc-delivery"] textarea[name="rules"]',
+                    '[{"type": "min_area", "value": 0.5, "layers": [[1, 0]]}]',
+                )
+                page.click(
+                    '#delivery-detail form[data-action="drc-delivery"] button[type="submit"]'
+                )
+                page.wait_for_function(
+                    "document.getElementById('toast').textContent.includes('DRC 通过')"
+                )
+                assert "DRC 结果" in page.locator("#inspection-result").inner_text()
 
                 page.click('[data-view="simulations"]')
                 page.wait_for_selector("#new-simulation")

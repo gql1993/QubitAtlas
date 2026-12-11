@@ -27,6 +27,7 @@
     selectedContract: null,
     selectedDrawing: null,
     selectedDelivery: null,
+    deliveryReport: null,
     selectedSimulation: null,
     selectedBenchmark: null,
     selectedMeasurement: null,
@@ -951,7 +952,12 @@
           <span class="badge ${revision.status === 'verified' ? 'green' : 'orange'}">${esc(revision.status)}</span>
           <div class="muted">${esc(revision.units || '单位未声明')} · ${esc(revision.topcell || 'TOPCELL 未声明')}</div>
           <div class="muted">${(revision.files || []).map((file) => `${esc(file.filename)} (${esc(file.role)})`).join('；') || '无文件'}</div>
-          <div class="actions"><button type="button" data-action="inspect-delivery" data-revision="${esc(revision.id)}">解析文件</button></div>
+          <div class="actions">
+            <button type="button" data-action="inspect-delivery" data-revision="${esc(revision.id)}">解析文件</button>
+            <button type="button" data-action="auto-check-delivery" data-revision="${esc(revision.id)}">自动核验</button>
+            <button type="button" data-action="layer-check-delivery" data-revision="${esc(revision.id)}">层表比对</button>
+            <button type="button" data-action="port-check-delivery" data-revision="${esc(revision.id)}">端口比对</button>
+          </div>
         </li>`).join('')}</ul>` : '<p class="muted">暂无修订。</p>');
 
       const candidate = revisions.find((item) => item.id === delivery.candidate_revision_id);
@@ -979,6 +985,14 @@
           <div class="field"><label>文件 *</label><input name="files" type="file" multiple required></div>
           <div class="actions"><button type="submit" class="primary">上传修订</button></div>
         </form>`);
+      const latest = revisions[revisions.length - 1];
+      if (latest) {
+        parts.push(`<h3>DRC（GDS）</h3>
+          <form class="form" data-action="drc-delivery" data-revision="${esc(latest.id)}">
+            <div class="field"><label>规则 JSON</label><textarea name="rules">[{"type": "min_width", "value": 0.5, "layers": [[1, 0]]}]</textarea></div>
+            <div class="actions"><button type="submit">运行 DRC</button></div>
+          </form>`);
+      }
       parts.push('<div id="inspection-result"></div>');
       $('delivery-detail').innerHTML = parts.join('');
       const candidateForm = document.querySelector(
@@ -987,6 +1001,9 @@
       if (candidateForm) {
         candidateForm.elements.ports.value = 'na';
         candidateForm.elements.diff.value = 'na';
+      }
+      if (state.deliveryReport && state.deliveryReport.deliveryId === id) {
+        renderDeliveryReport();
       }
     } catch (error) {
       if (seq !== renderSeq.delivery) return;
@@ -1009,7 +1026,7 @@
   async function handleDeliverySubmit(event) {
     const form = event.target;
     const action = form.dataset.action || form.id;
-    if (!['create-delivery-form', 'validate-delivery', 'upload-delivery-revision'].includes(action)) return;
+    if (!['create-delivery-form', 'validate-delivery', 'upload-delivery-revision', 'drc-delivery'].includes(action)) return;
     event.preventDefault();
     const submit = form.querySelector('[type="submit"]');
     if (submit) submit.disabled = true;
@@ -1044,6 +1061,25 @@
         );
         await loadDeliveries();
         toast('交付修订已上传，等待核验。');
+      } else if (action === 'drc-delivery') {
+        let rules;
+        try {
+          rules = JSON.parse(form.elements.rules.value || '[]');
+        } catch {
+          throw new Error('DRC 规则必须是合法 JSON 数组');
+        }
+        const result = await apiPost(
+          `/design-delivery-revisions/${encodeURIComponent(form.dataset.revision)}/drc-check`,
+          { rules }
+        );
+        state.deliveryReport = {
+          deliveryId: state.selectedDelivery,
+          title: 'DRC 结果',
+          data: result
+        };
+        await loadDeliveries();
+        renderDeliveryReport();
+        toast(result.passed ? 'DRC 通过。' : 'DRC 未通过。');
       }
     } catch (error) {
       if (submit) submit.disabled = false;
@@ -1051,17 +1087,40 @@
     }
   }
 
+  const DELIVERY_ANALYSIS = {
+    'inspect-delivery': { path: 'inspection', title: '文件解析', method: 'GET' },
+    'auto-check-delivery': { path: 'auto-check', title: '自动核验建议', method: 'POST' },
+    'layer-check-delivery': { path: 'layer-check', title: '层表比对', method: 'GET' },
+    'port-check-delivery': { path: 'port-check', title: '端口比对', method: 'GET' }
+  };
+
+  function renderDeliveryReport() {
+    const target = $('inspection-result');
+    if (!target) return;
+    const report = state.deliveryReport;
+    if (!report || report.deliveryId !== state.selectedDelivery) {
+      target.innerHTML = '';
+      return;
+    }
+    target.innerHTML = `<h3>${esc(report.title)}</h3><pre>${esc(JSON.stringify(report.data, null, 2))}</pre>`;
+  }
+
   async function handleDeliveryClick(event) {
-    const button = event.target.closest('[data-action="inspect-delivery"]');
+    const button = event.target.closest('[data-action]');
     if (!button) return;
+    const analysis = DELIVERY_ANALYSIS[button.dataset.action];
+    if (!analysis) return;
     try {
-      const data = await api(
-        `/design-delivery-revisions/${encodeURIComponent(button.dataset.revision)}/inspection`
-      );
-      const target = $('inspection-result');
-      if (target) {
-        target.innerHTML = `<h3>文件解析</h3><pre>${esc(JSON.stringify(data.files || [], null, 2))}</pre>`;
-      }
+      const path = `/design-delivery-revisions/${encodeURIComponent(button.dataset.revision)}/${analysis.path}`;
+      const data = analysis.method === 'POST'
+        ? await apiPost(path)
+        : await api(path);
+      state.deliveryReport = {
+        deliveryId: state.selectedDelivery,
+        title: analysis.title,
+        data
+      };
+      renderDeliveryReport();
     } catch (error) {
       toast(error.message, true);
     }
