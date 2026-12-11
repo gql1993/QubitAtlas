@@ -136,7 +136,16 @@ class ObjectCreate(BaseModel):
     kind: str = Field(min_length=1, max_length=80)
     name: str = Field(min_length=1, max_length=200)
     configuration_id: str = Field(min_length=1, max_length=80)
+    definition_id: str | None = Field(default=None, max_length=80)
     summary: str = Field(default="", max_length=2000)
+
+
+class ObjectDefinitionCreate(BaseModel):
+    id: str | None = Field(default=None, max_length=80)
+    project_id: str = Field(min_length=1, max_length=80)
+    name: str = Field(min_length=1, max_length=200)
+    kind: str = Field(min_length=1, max_length=80)
+    attributes: dict[str, Any] = Field(default_factory=dict)
 
 
 class ObjectRevisionCreate(BaseModel):
@@ -2069,6 +2078,7 @@ def create_v2_app(
                     "level": item.level,
                     "kind": item.kind,
                     "name": item.name,
+                    "definition_id": item.definition_id,
                     "lifecycle_status": item.lifecycle_status,
                     "current_revision_id": item.current_revision_id,
                 }
@@ -2603,6 +2613,12 @@ def create_v2_app(
         configuration = session.get(m.Configuration, payload.configuration_id)
         if configuration is None or configuration.project_id != payload.project_id:
             raise HTTPException(status_code=422, detail="unknown configuration_id")
+        definition_id = None
+        if payload.definition_id:
+            definition = session.get(m.ObjectDefinition, payload.definition_id)
+            if definition is None or definition.project_id != payload.project_id:
+                raise HTTPException(status_code=422, detail="unknown definition_id")
+            definition_id = definition.id
 
         parent = None
         level = 0
@@ -2630,6 +2646,7 @@ def create_v2_app(
             level=level,
             kind=payload.kind,
             name=name,
+            definition_id=definition_id,
             configuration_id=payload.configuration_id,
             lifecycle_status="draft",
         )
@@ -2658,6 +2675,7 @@ def create_v2_app(
                 "kind": obj.kind,
                 "name": obj.name,
                 "configuration_id": obj.configuration_id,
+                "definition_id": obj.definition_id,
                 "lifecycle_status": obj.lifecycle_status,
                 "current_revision_id": obj.current_revision_id,
             },
@@ -2688,6 +2706,7 @@ def create_v2_app(
                 "kind": obj.kind,
                 "name": obj.name,
                 "configuration_id": obj.configuration_id,
+                "definition_id": obj.definition_id,
                 "lifecycle_status": obj.lifecycle_status,
                 "current_revision_id": obj.current_revision_id,
             },
@@ -5550,6 +5569,97 @@ def create_v2_app(
             .order_by(m.BomItem.id)
         ).all()
         return {"items": [_bom_payload(item) for item in items]}
+
+    @app.post("/v1/object-definitions", status_code=201)
+    def create_object_definition(
+        payload: ObjectDefinitionCreate, session: Session = Depends(_db)
+    ):
+        if session.get(m.Project, payload.project_id) is None:
+            raise HTTPException(status_code=422, detail="unknown project_id")
+        name = payload.name.strip()
+        kind = payload.kind.strip()
+        if not name or not kind:
+            raise HTTPException(status_code=422, detail="name and kind are required")
+        definition_id = payload.id or "DEF-" + uuid4().hex[:12]
+        if session.get(m.ObjectDefinition, definition_id) is not None:
+            raise HTTPException(status_code=409, detail="definition ID already exists")
+        definition = m.ObjectDefinition(
+            id=definition_id,
+            project_id=payload.project_id,
+            name=name,
+            kind=kind,
+            attributes=payload.attributes,
+            status="active",
+        )
+        session.add(definition)
+        session.commit()
+        session.refresh(definition)
+        return {
+            "id": definition.id,
+            "project_id": definition.project_id,
+            "name": definition.name,
+            "kind": definition.kind,
+            "attributes": definition.attributes,
+            "status": definition.status,
+        }
+
+    @app.get("/v1/object-definitions")
+    def list_object_definitions(
+        project_id: str | None = None, session: Session = Depends(_db)
+    ):
+        statement = select(m.ObjectDefinition)
+        if project_id is not None:
+            statement = statement.where(
+                m.ObjectDefinition.project_id == project_id
+            )
+        definitions = session.scalars(
+            statement.order_by(m.ObjectDefinition.name)
+        ).all()
+        return {
+            "items": [
+                {
+                    "id": item.id,
+                    "project_id": item.project_id,
+                    "name": item.name,
+                    "kind": item.kind,
+                    "attributes": item.attributes,
+                    "status": item.status,
+                }
+                for item in definitions
+            ]
+        }
+
+    @app.get("/v1/object-definitions/{definition_id}")
+    def get_object_definition(
+        definition_id: str, session: Session = Depends(_db)
+    ):
+        definition = session.get(m.ObjectDefinition, definition_id)
+        if definition is None:
+            raise HTTPException(status_code=404, detail="object definition not found")
+        instances = session.scalars(
+            select(m.Object)
+            .where(m.Object.definition_id == definition_id)
+            .order_by(m.Object.id)
+        ).all()
+        return {
+            "definition": {
+                "id": definition.id,
+                "project_id": definition.project_id,
+                "name": definition.name,
+                "kind": definition.kind,
+                "attributes": definition.attributes,
+                "status": definition.status,
+            },
+            "instances": [
+                {
+                    "id": item.id,
+                    "name": item.name,
+                    "level": item.level,
+                    "parent_id": item.parent_id,
+                }
+                for item in instances
+            ],
+        }
 
     @app.get("/v1/objects/{object_id}/trace")
     def object_trace(object_id: str, session: Session = Depends(_db)):

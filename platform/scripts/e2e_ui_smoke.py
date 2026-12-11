@@ -198,6 +198,73 @@ def main() -> None:
                 page.wait_for_function(
                     "document.getElementById('measurement-detail').textContent.includes('flux_phi0 = 0.5')"
                 )
+
+                page.click('[data-view="master"]')
+                page.wait_for_selector("[data-configuration]")
+                page.wait_for_timeout(500)
+                page.click("#new-requirement")
+                page.fill(
+                    '#create-requirement-form [name="title"]',
+                    "E2E 频率需求",
+                )
+                page.click('#create-requirement-form button[type="submit"]')
+                page.wait_for_function(
+                    "document.getElementById('requirement-detail').textContent.includes('E2E 频率需求')"
+                )
+                page.wait_for_selector(
+                    '#requirement-detail form[data-action="add-requirement-revision"]'
+                )
+                page.wait_for_timeout(500)
+                page.fill(
+                    '#requirement-detail form[data-action="add-requirement-revision"] input[name="target_min"]',
+                    "4.5",
+                )
+                page.fill(
+                    '#requirement-detail form[data-action="add-requirement-revision"] input[name="target_max"]',
+                    "6.0",
+                )
+                page.fill(
+                    '#requirement-detail form[data-action="add-requirement-revision"] input[name="unit"]',
+                    "GHz",
+                )
+                page.click(
+                    '#requirement-detail form[data-action="add-requirement-revision"] button[type="submit"]'
+                )
+                page.wait_for_selector(
+                    '#requirement-detail form[data-action="review-requirement"]'
+                )
+                page.wait_for_timeout(500)
+                page.click(
+                    '#requirement-detail form[data-action="review-requirement"] button[type="submit"]'
+                )
+                page.wait_for_selector(
+                    '#requirement-detail form[data-action="allocate-requirement"]'
+                )
+                page.wait_for_timeout(500)
+                page.click(
+                    '#requirement-detail form[data-action="allocate-requirement"] button[type="submit"]'
+                )
+                page.wait_for_function(
+                    "document.getElementById('requirement-detail').textContent.includes('OBJ-QC · target')"
+                )
+
+                page.locator("[data-configuration]").first.click()
+                page.wait_for_selector('#bom-detail form[data-action="add-bom"]')
+                page.wait_for_timeout(500)
+                page.select_option(
+                    '#bom-detail form[data-action="add-bom"] select[name="parent_object_id"]',
+                    "OBJ-CHIP",
+                )
+                page.select_option(
+                    '#bom-detail form[data-action="add-bom"] select[name="child_object_id"]',
+                    "OBJ-Q1",
+                )
+                page.click(
+                    '#bom-detail form[data-action="add-bom"] button[type="submit"]'
+                )
+                page.wait_for_function(
+                    "document.getElementById('bom-detail').textContent.includes('OBJ-CHIP → OBJ-Q1')"
+                )
                 assert not console_errors, console_errors
                 browser.close()
             print("E2E UI smoke passed")

@@ -29,6 +29,7 @@
     <button type="button" data-view="objects" class="active">工程对象</button>
     <button type="button" data-view="drawings">图纸</button>
     <button type="button" data-view="measurements">测次</button>
+    <button type="button" data-view="master">需求与BOM</button>
     <button type="button" data-view="jobs">作业</button>
   </nav>
 
@@ -72,6 +73,31 @@
         <section class="panel">
           <div class="panel-head"><h2>测次详情与条件</h2></div>
           <div id="measurement-detail" class="trace"><p class="muted">选择左侧测次查看条件。</p></div>
+        </section>
+      </div>
+    </section>
+
+    <section id="view-master" class="view" hidden>
+      <div class="split">
+        <section class="panel">
+          <div class="panel-head"><h2>需求</h2><button type="button" id="new-requirement" class="primary">＋ 新增</button></div>
+          <div id="new-requirement-form"></div>
+          <div id="requirement-list" class="list"></div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>需求详情</h2></div>
+          <div id="requirement-detail" class="trace"><p class="muted">选择需求查看修订与分配。</p></div>
+        </section>
+      </div>
+      <div class="split" style="margin-top:16px">
+        <section class="panel">
+          <div class="panel-head"><h2>配置</h2><button type="button" id="new-configuration" class="primary">＋ 新增</button></div>
+          <div id="new-configuration-form"></div>
+          <div id="configuration-list" class="list"></div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>BOM</h2></div>
+          <div id="bom-detail" class="trace"><p class="muted">选择配置查看 BOM。</p></div>
         </section>
       </div>
     </section>

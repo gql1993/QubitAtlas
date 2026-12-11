@@ -9,10 +9,14 @@
     drawings: [],
     measurements: [],
     samples: [],
+    requirements: [],
+    configurations: [],
     jobs: [],
     selectedObject: null,
     selectedDrawing: null,
     selectedMeasurement: null,
+    selectedRequirement: null,
+    selectedConfiguration: null,
     selectedJob: null,
     releaseIds: {}
   };
@@ -30,6 +34,10 @@
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   })[ch]);
+
+  // Monotonic render tokens: an in-flight fetch must not repaint the detail
+  // panel after a newer selection (or after the user started editing it).
+  const renderSeq = { requirement: 0, configuration: 0 };
 
   let toastTimer;
   function toast(message, isError = false) {
@@ -98,6 +106,7 @@
       if (state.view === 'objects') await loadObjects();
       if (state.view === 'drawings') await loadDrawings();
       if (state.view === 'measurements') await loadMeasurements();
+      if (state.view === 'master') await loadMaster();
       if (state.view === 'jobs') await loadJobs();
     } catch (error) {
       toast(error.message, true);
@@ -538,6 +547,230 @@
     }
   }
 
+  function objectOptions() {
+    return state.objects.map((item) => (
+      `<option value="${esc(item.id)}">${esc(item.name)} · ${esc(item.id)}</option>`
+    )).join('');
+  }
+
+  async function loadMaster() {
+    const [requirements, configurations] = await Promise.all([
+      api(`/requirements?project_id=${encodeURIComponent(state.project)}`),
+      api(`/configurations?project_id=${encodeURIComponent(state.project)}`)
+    ]);
+    state.requirements = requirements.items || [];
+    state.configurations = configurations.items || [];
+    if (!state.requirements.some((item) => item.id === state.selectedRequirement)) {
+      state.selectedRequirement = state.requirements[0]?.id || null;
+    }
+    if (!state.configurations.some((item) => item.id === state.selectedConfiguration)) {
+      state.selectedConfiguration = state.configurations[0]?.id || null;
+    }
+    $('requirement-list').innerHTML = state.requirements.length
+      ? state.requirements.map((item) => `
+        <button type="button" class="item ${state.selectedRequirement === item.id ? 'selected' : ''}" data-requirement="${esc(item.id)}">
+          <strong>${esc(item.title)}</strong>
+          <small>${esc(item.id)} · ${esc(item.status)}</small>
+        </button>`).join('')
+      : '<p class="empty">暂无需求。</p>';
+    $('configuration-list').innerHTML = state.configurations.length
+      ? state.configurations.map((item) => `
+        <button type="button" class="item ${state.selectedConfiguration === item.id ? 'selected' : ''}" data-configuration="${esc(item.id)}">
+          <strong>${esc(item.name)}</strong>
+          <small>${esc(item.id)} · ${esc(item.state)}</small>
+        </button>`).join('')
+      : '<p class="empty">暂无配置。</p>';
+    if (state.selectedRequirement) await showRequirement(state.selectedRequirement);
+    if (state.selectedConfiguration) await showConfiguration(state.selectedConfiguration);
+  }
+
+  async function showRequirement(id) {
+    state.selectedRequirement = id;
+    const seq = ++renderSeq.requirement;
+    document.querySelectorAll('[data-requirement]').forEach((node) => {
+      node.classList.toggle('selected', node.dataset.requirement === id);
+    });
+    try {
+      const [detail] = await Promise.all([
+        api(`/requirements/${encodeURIComponent(id)}`),
+        ensureObjects()
+      ]);
+      if (seq !== renderSeq.requirement) return;
+      const requirement = detail.requirement;
+      const revisions = detail.revisions || [];
+      const candidate = revisions.find((item) => item.status === 'candidate');
+      const current = revisions.find((item) => item.status === 'current');
+      const parts = [];
+      parts.push(`<div class="row"><strong>${esc(requirement.title)}</strong><span class="badge ${requirement.status === 'active' ? 'green' : 'orange'}">${esc(requirement.status)}</span></div>`);
+      parts.push(`<div class="row"><span>归属对象</span><span>${esc(requirement.owner_object_id || '—')}</span></div>`);
+      parts.push(`<div class="row"><span>来源</span><span>${esc(requirement.source_ref || '—')}</span></div>`);
+
+      parts.push(`<h3>修订 (${revisions.length})</h3>`);
+      parts.push(revisions.length ? `<ul>${revisions.map((item) => {
+        const target = item.target_value !== null
+          ? `${item.target_value} ${item.unit}`
+          : `${item.target_min ?? '—'}–${item.target_max ?? '—'} ${item.unit}`;
+        return `<li><code>${esc(item.id)}</code> · ${esc(target)} · <span class="badge ${item.status === 'current' ? 'green' : 'orange'}">${esc(item.status)}</span></li>`;
+      }).join('')}</ul>` : '<p class="muted">暂无修订。</p>');
+
+      if (candidate) {
+        parts.push(`
+          <form class="form" data-action="review-requirement" data-requirement="${esc(id)}" data-revision="${esc(candidate.id)}">
+            <div class="field"><label>核验结论</label><select name="decision"><option value="accept">通过</option><option value="reject">退回</option></select></div>
+            <div class="field"><label>说明</label><input name="note" maxlength="2000"></div>
+            <div class="actions"><button type="submit" class="primary">提交核验</button></div>
+          </form>`);
+      }
+
+      if (current) {
+        parts.push(`<h3>分配</h3>`);
+        parts.push(detail.allocations?.length ? `<ul>${detail.allocations.map((item) => `<li>${esc(item.object_id)} · ${esc(item.allocation_type)}</li>`).join('')}</ul>` : '<p class="muted">暂无分配。</p>');
+        parts.push(`
+          <form class="form" data-action="allocate-requirement" data-requirement="${esc(id)}">
+            <div class="field"><label>分配对象</label><select name="object_id">${objectOptions()}</select></div>
+            <div class="field"><label>分配类型</label><select name="allocation_type"><option value="target">目标</option><option value="derived">派生</option><option value="verification">验证</option></select></div>
+            <div class="actions"><button type="submit">保存分配</button></div>
+          </form>`);
+      }
+
+      parts.push(`
+        <form class="form" data-action="add-requirement-revision" data-requirement="${esc(id)}">
+          <div class="field"><label>目标值</label><input name="target_value" type="number" step="any"></div>
+          <div class="field"><label>目标下限</label><input name="target_min" type="number" step="any"></div>
+          <div class="field"><label>目标上限</label><input name="target_max" type="number" step="any"></div>
+          <div class="field"><label>单位 *</label><input name="unit" required maxlength="40"></div>
+          <div class="field"><label>来源页</label><input name="source_page" maxlength="120"></div>
+          <div class="actions"><button type="submit" class="primary">新增候选修订</button></div>
+        </form>`);
+      $('requirement-detail').innerHTML = parts.join('');
+    } catch (error) {
+      if (seq !== renderSeq.requirement) return;
+      $('requirement-detail').innerHTML = `<p class="empty">${esc(error.message)}</p>`;
+      toast(error.message, true);
+    }
+  }
+
+  async function showConfiguration(id) {
+    state.selectedConfiguration = id;
+    const seq = ++renderSeq.configuration;
+    document.querySelectorAll('[data-configuration]').forEach((node) => {
+      node.classList.toggle('selected', node.dataset.configuration === id);
+    });
+    try {
+      const [items] = await Promise.all([
+        api(`/bom-items?configuration_id=${encodeURIComponent(id)}`),
+        ensureObjects()
+      ]);
+      if (seq !== renderSeq.configuration) return;
+      const configuration = state.configurations.find((item) => item.id === id);
+      const parts = [];
+      parts.push(`<div class="row"><strong>${esc(configuration?.name || id)}</strong><span class="badge blue">${esc(configuration?.state || '')}</span></div>`);
+      parts.push(`<h3>BOM (${(items.items || []).length})</h3>`);
+      parts.push((items.items || []).length ? `<ul>${items.items.map((item) => `<li>${esc(item.parent_object_id)} → ${esc(item.child_object_id)} · ${esc(item.quantity)} ${esc(item.unit)}</li>`).join('')}</ul>` : '<p class="muted">暂无 BOM 项。</p>');
+      parts.push(`
+        <form class="form" data-action="add-bom" data-configuration="${esc(id)}">
+          <div class="field"><label>父对象</label><select name="parent_object_id">${objectOptions()}</select></div>
+          <div class="field"><label>子对象</label><select name="child_object_id">${objectOptions()}</select></div>
+          <div class="field"><label>数量</label><input name="quantity" type="number" min="0" step="any" value="1"></div>
+          <div class="field"><label>单位</label><input name="unit" maxlength="40" value="ea"></div>
+          <div class="field"><label>序列号</label><input name="serial_number" maxlength="120"></div>
+          <div class="actions"><button type="submit" class="primary">保存 BOM 项</button></div>
+        </form>`);
+      $('bom-detail').innerHTML = parts.join('');
+    } catch (error) {
+      if (seq !== renderSeq.configuration) return;
+      $('bom-detail').innerHTML = `<p class="empty">${esc(error.message)}</p>`;
+      toast(error.message, true);
+    }
+  }
+
+  async function showNewRequirementForm() {
+    await ensureObjects();
+    $('new-requirement-form').innerHTML = `
+      <form class="form" id="create-requirement-form">
+        <div class="field"><label>需求标题 *</label><input name="title" required maxlength="200"></div>
+        <div class="field"><label>归属对象</label><select name="owner_object_id">${objectOptions()}</select></div>
+        <div class="field"><label>来源</label><input name="source_ref" maxlength="4000"></div>
+        <div class="actions"><button type="submit" class="primary">创建需求</button><button type="button" data-cancel-master>取消</button></div>
+      </form>`;
+  }
+
+  async function showNewConfigurationForm() {
+    $('new-configuration-form').innerHTML = `
+      <form class="form" id="create-configuration-form">
+        <div class="field"><label>配置名称 *</label><input name="name" required maxlength="120"></div>
+        <div class="field"><label>状态</label><select name="state"><option value="design">设计态</option><option value="manufacturing">制造态</option><option value="test">测试态</option></select></div>
+        <div class="actions"><button type="submit" class="primary">创建配置</button><button type="button" data-cancel-master>取消</button></div>
+      </form>`;
+  }
+
+  async function handleMasterSubmit(event) {
+    const form = event.target;
+    const action = form.dataset.action || form.id;
+    if (![
+      'create-requirement-form', 'create-configuration-form',
+      'add-requirement-revision', 'review-requirement',
+      'allocate-requirement', 'add-bom'
+    ].includes(action)) return;
+    event.preventDefault();
+    const submit = form.querySelector('[type="submit"]');
+    if (submit) submit.disabled = true;
+    try {
+      if (action === 'create-requirement-form') {
+        const values = Object.fromEntries(new FormData(form).entries());
+        if (!values.owner_object_id) delete values.owner_object_id;
+        const created = await apiPost('/requirements', { ...values, project_id: state.project });
+        $('new-requirement-form').innerHTML = '';
+        state.selectedRequirement = created.id;
+        await loadMaster();
+        toast('需求已创建。');
+      } else if (action === 'create-configuration-form') {
+        const values = Object.fromEntries(new FormData(form).entries());
+        const created = await apiPost('/configurations', { ...values, project_id: state.project });
+        $('new-configuration-form').innerHTML = '';
+        state.selectedConfiguration = created.id;
+        await loadMaster();
+        toast('配置已创建。');
+      } else if (action === 'add-requirement-revision') {
+        const values = Object.fromEntries(new FormData(form).entries());
+        for (const key of ['target_value', 'target_min', 'target_max']) {
+          if (values[key] === '') delete values[key]; else values[key] = Number(values[key]);
+        }
+        await apiPost(`/requirements/${encodeURIComponent(form.dataset.requirement)}/revisions`, values);
+        await loadMaster();
+        toast('需求候选修订已创建。');
+      } else if (action === 'review-requirement') {
+        await apiPost(`/requirement-revisions/${encodeURIComponent(form.dataset.revision)}/review`, {
+          decision: form.elements.decision.value,
+          note: form.elements.note.value
+        });
+        await loadMaster();
+        toast('需求核验已提交。');
+      } else if (action === 'allocate-requirement') {
+        const values = Object.fromEntries(new FormData(form).entries());
+        await apiPost(`/requirement-revisions/${encodeURIComponent(
+          state.requirements.find((item) => item.id === form.dataset.requirement)?.current_revision_id
+          || ''
+        )}/allocations`, values);
+        await loadMaster();
+        toast('需求分配已保存。');
+      } else if (action === 'add-bom') {
+        const values = Object.fromEntries(new FormData(form).entries());
+        values.quantity = Number(values.quantity);
+        if (!values.serial_number) delete values.serial_number;
+        await apiPost('/bom-items', {
+          ...values,
+          configuration_id: form.dataset.configuration
+        });
+        await loadMaster();
+        toast('BOM 项已保存。');
+      }
+    } catch (error) {
+      if (submit) submit.disabled = false;
+      toast(error.message, true);
+    }
+  }
+
   async function loadJobs() {
     const data = await api('/jobs');
     state.jobs = data.items || [];
@@ -590,6 +823,37 @@
   document.getElementById('measurement-list').addEventListener('click', (event) => {
     const button = event.target.closest('[data-measurement]');
     if (button) showMeasurement(button.dataset.measurement);
+  });
+  document.getElementById('requirement-list').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-requirement]');
+    if (button) showRequirement(button.dataset.requirement);
+  });
+  document.getElementById('configuration-list').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-configuration]');
+    if (button) showConfiguration(button.dataset.configuration);
+  });
+  $('new-requirement').addEventListener('click', () => {
+    if ($('new-requirement-form').innerHTML.trim()) {
+      $('new-requirement-form').innerHTML = '';
+    } else {
+      showNewRequirementForm();
+    }
+  });
+  $('new-configuration').addEventListener('click', () => {
+    if ($('new-configuration-form').innerHTML.trim()) {
+      $('new-configuration-form').innerHTML = '';
+    } else {
+      showNewConfigurationForm();
+    }
+  });
+  $('new-requirement-form').addEventListener('submit', handleMasterSubmit);
+  $('new-configuration-form').addEventListener('submit', handleMasterSubmit);
+  $('requirement-detail').addEventListener('submit', handleMasterSubmit);
+  $('bom-detail').addEventListener('submit', handleMasterSubmit);
+  document.querySelectorAll('#new-requirement-form, #new-configuration-form').forEach((node) => {
+    node.addEventListener('click', (event) => {
+      if (event.target.closest('[data-cancel-master]')) node.innerHTML = '';
+    });
   });
   document.getElementById('measurement-detail').addEventListener('submit', handleMeasurementSubmit);
   document.getElementById('measurement-detail').addEventListener('click', handleMeasurementClick);

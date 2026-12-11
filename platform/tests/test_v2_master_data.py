@@ -189,3 +189,50 @@ def test_configuration_and_bom(tmp_path):
         },
     )
     assert invalid.status_code == 422
+
+
+def test_object_definition_and_instance(tmp_path):
+    client = _client(tmp_path)
+    definition = client.post(
+        "/v1/object-definitions",
+        json={
+            "id": "DEF-API-001",
+            "project_id": "PRJ-SQ01",
+            "name": "Transmon 模板",
+            "kind": "器件",
+            "attributes": {"EJ_GHz": 15, "EC_GHz": 0.25},
+        },
+    )
+    assert definition.status_code == 201, definition.text
+
+    created = client.post(
+        "/v1/objects",
+        json={
+            "id": "OBJ-DEF-INST-1",
+            "project_id": "PRJ-SQ01",
+            "parent_id": "OBJ-CHIP",
+            "kind": "器件",
+            "name": "Q2 实例",
+            "configuration_id": "CFG-SQ01-DESIGN",
+            "definition_id": "DEF-API-001",
+        },
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["object"]["definition_id"] == "DEF-API-001"
+
+    detail = client.get("/v1/object-definitions/DEF-API-001")
+    assert detail.status_code == 200
+    assert [item["id"] for item in detail.json()["instances"]] == ["OBJ-DEF-INST-1"]
+
+    invalid = client.post(
+        "/v1/objects",
+        json={
+            "project_id": "PRJ-SQ01",
+            "parent_id": "OBJ-CHIP",
+            "kind": "器件",
+            "name": "无效实例",
+            "configuration_id": "CFG-SQ01-DESIGN",
+            "definition_id": "DEF-DOES-NOT-EXIST",
+        },
+    )
+    assert invalid.status_code == 422
