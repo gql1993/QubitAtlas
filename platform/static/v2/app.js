@@ -12,6 +12,7 @@
     simulations: [],
     measurements: [],
     samples: [],
+    parameters: [],
     requirements: [],
     configurations: [],
     definitions: [],
@@ -23,6 +24,7 @@
     selectedDelivery: null,
     selectedSimulation: null,
     selectedMeasurement: null,
+    selectedParameter: null,
     selectedRequirement: null,
     selectedConfiguration: null,
     selectedDefinition: null,
@@ -47,7 +49,7 @@
 
   // Monotonic render tokens: an in-flight fetch must not repaint the detail
   // panel after a newer selection (or after the user started editing it).
-  const renderSeq = { requirement: 0, configuration: 0, definition: 0, change: 0, simulation: 0, delivery: 0, port: 0 };
+  const renderSeq = { requirement: 0, configuration: 0, definition: 0, change: 0, simulation: 0, delivery: 0, port: 0, parameter: 0 };
 
   let toastTimer;
   function toast(message, isError = false) {
@@ -119,6 +121,7 @@
       if (state.view === 'deliveries') await loadDeliveries();
       if (state.view === 'simulations') await loadSimulations();
       if (state.view === 'measurements') await loadMeasurements();
+      if (state.view === 'parameters') await loadParameters();
       if (state.view === 'master') await loadMaster();
       if (state.view === 'impact') await loadImpact();
       if (state.view === 'jobs') await loadJobs();
@@ -1092,6 +1095,123 @@
     )).join('');
   }
 
+  const PARAMETER_STATUS_LABEL = {
+    pending: '待裁决', confirmed: '已确认', conflict: '冲突', retired: '停用'
+  };
+
+  async function loadParameters() {
+    const data = await api(`/parameters?project_id=${encodeURIComponent(state.project)}`);
+    state.parameters = data.items || [];
+    $('parameter-count').textContent = `${state.parameters.length} 个`;
+    if (!state.parameters.some((item) => item.id === state.selectedParameter)) {
+      state.selectedParameter = state.parameters[0]?.id || null;
+    }
+    $('parameter-list').innerHTML = state.parameters.length
+      ? state.parameters.map((item) => `
+        <button type="button" class="item ${state.selectedParameter === item.id ? 'selected' : ''}" data-parameter="${esc(item.id)}">
+          <strong>${esc(item.symbol)} · ${esc(item.canonical_name)}</strong>
+          <small>${esc(item.dimension)} · ${esc(item.adjudication_status)}</small>
+        </button>`).join('')
+      : '<p class="empty">暂无参数。</p>';
+    if (state.selectedParameter) {
+      await showParameter(state.selectedParameter);
+    } else {
+      $('parameter-detail').innerHTML = '<p class="muted">选择参数查看来源、量纲与裁决状态。</p>';
+    }
+  }
+
+  async function showParameter(id) {
+    state.selectedParameter = id;
+    const seq = ++renderSeq.parameter;
+    document.querySelectorAll('[data-parameter]').forEach((node) => {
+      node.classList.toggle('selected', node.dataset.parameter === id);
+    });
+    try {
+      const parameter = await api(`/parameters/${encodeURIComponent(id)}`);
+      if (seq !== renderSeq.parameter) return;
+      const statusLabels = PARAMETER_STATUS_LABEL;
+      const parts = [];
+      parts.push(`<div class="row"><strong>${esc(parameter.symbol)} · ${esc(parameter.canonical_name)}</strong><span class="badge ${parameter.adjudication_status === 'confirmed' ? 'green' : parameter.adjudication_status === 'conflict' ? 'red' : 'orange'}">${esc(statusLabels[parameter.adjudication_status] || parameter.adjudication_status)}</span></div>`);
+      parts.push(`<div class="row"><span>量纲 / 规范单位</span><span>${esc(parameter.dimension)} · ${esc(parameter.canonical_unit)}</span></div>`);
+      parts.push(`<div class="row"><span>来源</span><span>${esc(parameter.source_ref || '—')}</span></div>`);
+      if (parameter.definition) {
+        parts.push(`<div class="row"><span>定义</span><span>${esc(parameter.definition)}</span></div>`);
+      }
+      if (parameter.adjudicated_by) {
+        parts.push(`<div class="row"><span>裁决人</span><code>${esc(parameter.adjudicated_by)}</code></div>`);
+      }
+      parts.push(`<h3>适用条件</h3><pre>${esc(JSON.stringify(parameter.applicable_condition || {}, null, 2))}</pre>`);
+      parts.push(`
+        <h3>裁决</h3>
+        <form class="form" data-action="adjudicate-parameter" data-parameter="${esc(id)}">
+          <div class="field"><label>裁决状态</label><select name="status">
+            <option value="confirmed">确认</option><option value="conflict">冲突</option><option value="retired">停用</option>
+          </select></div>
+          <div class="field"><label>说明</label><input name="note" maxlength="2000"></div>
+          <div class="actions"><button type="submit" class="primary">提交裁决</button></div>
+        </form>`);
+      $('parameter-detail').innerHTML = parts.join('');
+    } catch (error) {
+      if (seq !== renderSeq.parameter) return;
+      $('parameter-detail').innerHTML = `<p class="empty">${esc(error.message)}</p>`;
+      toast(error.message, true);
+    }
+  }
+
+  async function showNewParameterForm() {
+    $('new-parameter-form').innerHTML = `
+      <form class="form" id="create-parameter-form">
+        <div class="field"><label>符号 *</label><input name="symbol" required maxlength="80" placeholder="EJ_eff"></div>
+        <div class="field"><label>规范名称 *</label><input name="canonical_name" required maxlength="120" placeholder="等效约瑟夫森能"></div>
+        <div class="field"><label>量纲 *</label><input name="dimension" required maxlength="40" placeholder="energy"></div>
+        <div class="field"><label>规范单位 *</label><input name="canonical_unit" required maxlength="40" placeholder="GHz"></div>
+        <div class="field"><label>定义</label><textarea name="definition" maxlength="4000"></textarea></div>
+        <div class="field"><label>来源</label><input name="source_ref" maxlength="4000"></div>
+        <div class="field"><label>适用条件 JSON</label><textarea name="applicable_condition">{}</textarea></div>
+        <div class="actions"><button type="submit" class="primary">创建参数</button><button type="button" data-cancel-parameter>取消</button></div>
+      </form>`;
+  }
+
+  async function handleParameterSubmit(event) {
+    const form = event.target;
+    const action = form.dataset.action || form.id;
+    if (!['create-parameter-form', 'adjudicate-parameter'].includes(action)) return;
+    event.preventDefault();
+    const submit = form.querySelector('[type="submit"]');
+    if (submit) submit.disabled = true;
+    try {
+      if (action === 'create-parameter-form') {
+        const values = Object.fromEntries(new FormData(form).entries());
+        const raw = (values.applicable_condition || '').trim();
+        try {
+          values.applicable_condition = raw ? JSON.parse(raw) : null;
+        } catch {
+          throw new Error('适用条件必须是合法 JSON');
+        }
+        if (!values.definition) delete values.definition;
+        if (!values.source_ref) delete values.source_ref;
+        const created = await apiPost('/parameters', {
+          ...values,
+          project_id: state.project
+        });
+        $('new-parameter-form').innerHTML = '';
+        state.selectedParameter = created.id;
+        await loadParameters();
+        toast('参数已创建。');
+      } else if (action === 'adjudicate-parameter') {
+        await apiPost(`/parameters/${encodeURIComponent(form.dataset.parameter)}/adjudicate`, {
+          status: form.elements.status.value,
+          note: form.elements.note.value
+        });
+        await loadParameters();
+        toast('参数裁决已提交。');
+      }
+    } catch (error) {
+      if (submit) submit.disabled = false;
+      toast(error.message, true);
+    }
+  }
+
   async function loadMaster() {
     const [requirements, configurations, definitions] = await Promise.all([
       api(`/requirements?project_id=${encodeURIComponent(state.project)}`),
@@ -1638,6 +1758,23 @@
     if (event.target.closest('[data-cancel-impact]')) $('new-change-form').innerHTML = '';
   });
   $('change-detail').addEventListener('submit', handleImpactSubmit);
+  document.getElementById('parameter-list').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-parameter]');
+    if (button) showParameter(button.dataset.parameter);
+  });
+  $('new-parameter').addEventListener('click', () => {
+    if ($('new-parameter-form').innerHTML.trim()) {
+      $('new-parameter-form').innerHTML = '';
+    } else {
+      showNewParameterForm();
+    }
+  });
+  $('new-parameter-form').addEventListener('submit', handleParameterSubmit);
+  $('new-parameter-form').addEventListener('click', (event) => {
+    if (event.target.closest('[data-cancel-parameter]')) $('new-parameter-form').innerHTML = '';
+  });
+  $('parameter-detail').addEventListener('submit', handleParameterSubmit);
+
   document.getElementById('measurement-detail').addEventListener('submit', handleMeasurementSubmit);
   document.getElementById('measurement-detail').addEventListener('click', handleMeasurementClick);
   document.getElementById('job-list').addEventListener('click', (event) => {

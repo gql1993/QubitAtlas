@@ -32,6 +32,7 @@
     <button type="button" data-view="deliveries">设计交付</button>
     <button type="button" data-view="simulations">仿真</button>
     <button type="button" data-view="measurements">测次</button>
+    <button type="button" data-view="parameters">参数</button>
     <button type="button" data-view="master">需求与BOM</button>
     <button type="button" data-view="impact">变更影响</button>
     <button type="button" data-view="jobs">作业</button>
@@ -132,6 +133,23 @@
         <section class="panel">
           <div class="panel-head"><h2>测次详情与条件</h2></div>
           <div id="measurement-detail" class="trace"><p class="muted">选择左侧测次查看条件。</p></div>
+        </section>
+      </div>
+    </section>
+
+    <section id="view-parameters" class="view" hidden>
+      <div class="split">
+        <section class="panel">
+          <div class="panel-head">
+            <h2>参数字典</h2>
+            <div class="head-actions"><span id="parameter-count" class="muted"></span><button type="button" id="new-parameter" class="primary">＋ 新增</button></div>
+          </div>
+          <div id="new-parameter-form"></div>
+          <div id="parameter-list" class="list"></div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>参数详情与裁决</h2></div>
+          <div id="parameter-detail" class="trace"><p class="muted">选择参数查看来源、量纲与裁决状态。</p></div>
         </section>
       </div>
     </section>

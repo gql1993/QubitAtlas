@@ -351,6 +351,41 @@ def main() -> None:
                     "document.getElementById('measurement-detail').textContent.includes('flux_phi0 = 0.5')"
                 )
 
+                page.click('[data-view="parameters"]')
+                page.wait_for_selector("#new-parameter")
+                page.click("#new-parameter")
+                page.wait_for_selector("#create-parameter-form")
+                page.fill(
+                    '#create-parameter-form input[name="symbol"]', "EJ_eff"
+                )
+                page.fill(
+                    '#create-parameter-form input[name="canonical_name"]',
+                    "等效约瑟夫森能",
+                )
+                page.fill(
+                    '#create-parameter-form input[name="dimension"]', "energy"
+                )
+                page.fill(
+                    '#create-parameter-form input[name="canonical_unit"]', "GHz"
+                )
+                page.fill(
+                    '#create-parameter-form input[name="source_ref"]',
+                    "E2E 参数来源",
+                )
+                page.click('#create-parameter-form button[type="submit"]')
+                page.wait_for_function(
+                    "document.getElementById('parameter-detail').textContent.includes('EJ_eff')"
+                )
+                page.wait_for_selector(
+                    '#parameter-detail form[data-action="adjudicate-parameter"]'
+                )
+                page.click(
+                    '#parameter-detail form[data-action="adjudicate-parameter"] button[type="submit"]'
+                )
+                page.wait_for_function(
+                    "document.getElementById('parameter-detail').textContent.includes('已确认')"
+                )
+
                 page.click('[data-view="master"]')
                 page.wait_for_selector("[data-configuration]")
                 page.wait_for_timeout(500)
