@@ -7,6 +7,7 @@
     token: localStorage.getItem('v2.token') || '',
     objects: [],
     drawings: [],
+    simulations: [],
     measurements: [],
     samples: [],
     requirements: [],
@@ -16,6 +17,7 @@
     jobs: [],
     selectedObject: null,
     selectedDrawing: null,
+    selectedSimulation: null,
     selectedMeasurement: null,
     selectedRequirement: null,
     selectedConfiguration: null,
@@ -41,7 +43,7 @@
 
   // Monotonic render tokens: an in-flight fetch must not repaint the detail
   // panel after a newer selection (or after the user started editing it).
-  const renderSeq = { requirement: 0, configuration: 0, definition: 0, change: 0 };
+  const renderSeq = { requirement: 0, configuration: 0, definition: 0, change: 0, simulation: 0 };
 
   let toastTimer;
   function toast(message, isError = false) {
@@ -109,6 +111,7 @@
     try {
       if (state.view === 'objects') await loadObjects();
       if (state.view === 'drawings') await loadDrawings();
+      if (state.view === 'simulations') await loadSimulations();
       if (state.view === 'measurements') await loadMeasurements();
       if (state.view === 'master') await loadMaster();
       if (state.view === 'impact') await loadImpact();
@@ -502,6 +505,114 @@
       $('drawing-detail').innerHTML = parts.join('');
     } catch (error) {
       $('drawing-detail').innerHTML = `<p class="empty">${esc(error.message)}</p>`;
+      toast(error.message, true);
+    }
+  }
+
+  const SIM_DEFAULTS = {
+    transmon: { EJ_GHz: 15, EC_GHz: 0.25, ng: 0, ncut: 30, levels: 4 },
+    rabi: { drive_MHz: 25, detuning_MHz: 0, duration_ns: 100, points: 201 }
+  };
+
+  async function loadSimulations() {
+    const data = await api(`/simulation-runs?project_id=${encodeURIComponent(state.project)}`);
+    state.simulations = data.items || [];
+    $('simulation-count').textContent = `${state.simulations.length} 次`;
+    if (!state.simulations.some((item) => item.id === state.selectedSimulation)) {
+      state.selectedSimulation = state.simulations[0]?.id || null;
+    }
+    $('simulation-list').innerHTML = state.simulations.length
+      ? state.simulations.map((item) => `
+        <button type="button" class="item ${state.selectedSimulation === item.id ? 'selected' : ''}" data-simulation="${esc(item.id)}">
+          <strong>${esc(item.object_id)} · ${esc(item.kind)}</strong>
+          <small>${esc(item.solver)} · ${esc(item.status)} · ${esc(item.id)}</small>
+        </button>`).join('')
+      : '<p class="empty">暂无仿真运行。</p>';
+    if (state.selectedSimulation) {
+      await showSimulation(state.selectedSimulation);
+    } else {
+      $('simulation-detail').innerHTML = '<p class="muted">选择运行查看输入、结果与求解器版本。</p>';
+    }
+  }
+
+  async function showSimulation(id) {
+    state.selectedSimulation = id;
+    const seq = ++renderSeq.simulation;
+    document.querySelectorAll('[data-simulation]').forEach((node) => {
+      node.classList.toggle('selected', node.dataset.simulation === id);
+    });
+    try {
+      const run = await api(`/simulation-runs/${encodeURIComponent(id)}`);
+      if (seq !== renderSeq.simulation) return;
+      const parts = [];
+      parts.push(`<div class="row"><strong>${esc(run.kind)}</strong><span class="badge ${run.status === 'completed' ? 'green' : 'orange'}">${esc(run.status)}</span></div>`);
+      parts.push(`<div class="row"><span>对象</span><code>${esc(run.object_id)}</code></div>`);
+      parts.push(`<div class="row"><span>求解器</span><span>${esc(run.solver)} ${esc(run.solver_version)}</span></div>`);
+      parts.push(`<div class="row"><span>标定状态</span><span class="badge ${run.calibration_status === 'calibrated' ? 'green' : 'orange'}">${esc(run.calibration_status)}</span></div>`);
+      parts.push(`<div class="row"><span>输入摘要</span><code>${esc((run.input_sha256 || '').slice(0, 16))}</code></div>`);
+      parts.push(`<h3>输入参数</h3><pre>${esc(JSON.stringify(run.parameters || {}, null, 2))}</pre>`);
+      parts.push(`<h3>标量输出</h3>`);
+      parts.push((run.outputs || []).length
+        ? `<ul>${run.outputs.map((item) => `<li><code>${esc(item.name)}</code> = ${esc(item.value)} ${esc(item.unit || '')}</li>`).join('')}</ul>`
+        : '<p class="muted">无标量输出。</p>');
+      if (run.result) {
+        parts.push(`<h3>完整结果</h3><pre>${esc(JSON.stringify(run.result, null, 2))}</pre>`);
+      }
+      $('simulation-detail').innerHTML = parts.join('');
+    } catch (error) {
+      if (seq !== renderSeq.simulation) return;
+      $('simulation-detail').innerHTML = `<p class="empty">${esc(error.message)}</p>`;
+      toast(error.message, true);
+    }
+  }
+
+  async function showNewSimulationForm() {
+    await ensureObjects();
+    const defaults = JSON.stringify(SIM_DEFAULTS.transmon, null, 2);
+    $('new-simulation-form').innerHTML = `
+      <form class="form" id="create-simulation-form">
+        <div class="field"><label>对象</label><select name="object_id">${objectOptions()}</select></div>
+        <div class="field"><label>模型</label><select name="kind">
+          <option value="transmon">固定 EJ Transmon（scqubits）</option>
+          <option value="rabi">两能级 Rabi（QuTiP）</option>
+        </select></div>
+        <div class="field"><label>参数 JSON</label><textarea name="parameters">${esc(defaults)}</textarea></div>
+        <div class="actions"><button type="submit" class="primary">运行仿真</button><button type="button" data-cancel-simulation>取消</button></div>
+      </form>`;
+    const form = $('create-simulation-form');
+    form.elements.kind.addEventListener('change', () => {
+      form.elements.parameters.value = JSON.stringify(
+        SIM_DEFAULTS[form.elements.kind.value] || {}, null, 2
+      );
+    });
+  }
+
+  async function handleSimulationSubmit(event) {
+    const form = event.target;
+    if (!form || form.id !== 'create-simulation-form') return;
+    event.preventDefault();
+    const submit = form.querySelector('[type="submit"]');
+    if (submit) submit.disabled = true;
+    try {
+      const values = Object.fromEntries(new FormData(form).entries());
+      let parameters;
+      try {
+        parameters = JSON.parse((values.parameters || '').trim() || '{}');
+      } catch {
+        throw new Error('仿真参数必须是合法 JSON');
+      }
+      const created = await apiPost('/simulation-runs', {
+        project_id: state.project,
+        object_id: values.object_id,
+        kind: values.kind,
+        parameters
+      });
+      $('new-simulation-form').innerHTML = '';
+      state.selectedSimulation = created.id;
+      await loadSimulations();
+      toast('仿真运行完成。');
+    } catch (error) {
+      if (submit) submit.disabled = false;
       toast(error.message, true);
     }
   }
@@ -1192,6 +1303,22 @@
   });
   $('drawing-detail').addEventListener('submit', handleDrawingSubmit);
   $('drawing-detail').addEventListener('click', handleDrawingClick);
+
+  document.getElementById('simulation-list').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-simulation]');
+    if (button) showSimulation(button.dataset.simulation);
+  });
+  $('new-simulation').addEventListener('click', () => {
+    if ($('new-simulation-form').innerHTML.trim()) {
+      $('new-simulation-form').innerHTML = '';
+    } else {
+      showNewSimulationForm();
+    }
+  });
+  $('new-simulation-form').addEventListener('submit', handleSimulationSubmit);
+  $('new-simulation-form').addEventListener('click', (event) => {
+    if (event.target.closest('[data-cancel-simulation]')) $('new-simulation-form').innerHTML = '';
+  });
 
   $('refresh').addEventListener('click', refresh);
   $('project').addEventListener('change', refresh);

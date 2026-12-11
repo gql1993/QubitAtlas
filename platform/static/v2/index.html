@@ -28,6 +28,7 @@
   <nav class="tabs" aria-label="工作台视图">
     <button type="button" data-view="objects" class="active">工程对象</button>
     <button type="button" data-view="drawings">图纸</button>
+    <button type="button" data-view="simulations">仿真</button>
     <button type="button" data-view="measurements">测次</button>
     <button type="button" data-view="master">需求与BOM</button>
     <button type="button" data-view="impact">变更影响</button>
@@ -65,6 +66,23 @@
         <section class="panel">
           <div class="panel-head"><h2>图纸详情</h2></div>
           <div id="drawing-detail" class="trace"><p class="muted">选择左侧图纸查看修订。</p></div>
+        </section>
+      </div>
+    </section>
+
+    <section id="view-simulations" class="view" hidden>
+      <div class="split">
+        <section class="panel">
+          <div class="panel-head">
+            <h2>仿真运行</h2>
+            <div class="head-actions"><span id="simulation-count" class="muted"></span><button type="button" id="new-simulation" class="primary">＋ 运行</button></div>
+          </div>
+          <div id="new-simulation-form"></div>
+          <div id="simulation-list" class="list"></div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>运行详情</h2></div>
+          <div id="simulation-detail" class="trace"><p class="muted">选择运行查看输入、结果与求解器版本。</p></div>
         </section>
       </div>
     </section>

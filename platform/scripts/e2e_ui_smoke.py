@@ -192,6 +192,23 @@ def main() -> None:
                 page.screenshot(path=str(root / "e2e.png"), full_page=True)
                 assert "当前修订" in page.locator("#drawing-detail").inner_text()
 
+                page.click('[data-view="simulations"]')
+                page.wait_for_selector("#new-simulation")
+                page.click("#new-simulation")
+                page.wait_for_selector("#create-simulation-form")
+                page.select_option(
+                    '#create-simulation-form select[name="object_id"]', "OBJ-Q1"
+                )
+                page.click(
+                    '#create-simulation-form button[type="submit"]'
+                )
+                page.wait_for_function(
+                    "document.getElementById('toast').textContent.includes('仿真运行完成')"
+                )
+                simulation_text = page.locator("#simulation-detail").inner_text()
+                assert "scqubits" in simulation_text, simulation_text
+                assert "f01_GHz" in simulation_text, simulation_text
+
                 page.click('[data-view="measurements"]')
                 page.wait_for_selector("[data-measurement]")
                 page.locator("[data-measurement]").first.click()
