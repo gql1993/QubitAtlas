@@ -175,6 +175,23 @@ def test_audit_query_requires_reviewer(tmp_path, monkeypatch):
     )
 
 
+def test_provenance_coverage_requires_reviewer(tmp_path, monkeypatch):
+    client, _ = _client(tmp_path, monkeypatch)
+    assert client.get("/v1/provenance/coverage").status_code == 401
+    assert (
+        client.get(
+            "/v1/provenance/coverage", headers=_headers(ARCHITECT_TOKEN)
+        ).status_code
+        == 403
+    )
+    for token in (REVIEWER_TOKEN, ADMIN_TOKEN):
+        response = client.get(
+            "/v1/provenance/coverage", headers=_headers(token)
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["coverage"] == 1.0
+
+
 def test_tool_registration_requires_admin(tmp_path, monkeypatch):
     client, _ = _client(tmp_path, monkeypatch)
     payload = {

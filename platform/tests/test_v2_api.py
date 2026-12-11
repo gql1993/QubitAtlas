@@ -313,6 +313,17 @@ def test_drawing_lifecycle_upload_change_review_and_release(tmp_path):
     assert provenance.json()["complete"] is True
     assert len(provenance.json()["edges"]) >= 3
 
+    coverage = client.get("/v1/provenance/coverage")
+    assert coverage.status_code == 200, coverage.text
+    coverage_body = coverage.json()
+    assert coverage_body["total"] >= 1
+    assert coverage_body["missing"] == 0
+    assert coverage_body["coverage"] == 1.0
+    assert any(
+        item["release_id"] == release_body["id"] and item["complete"]
+        for item in coverage_body["items"]
+    )
+
     detail = client.get(f"/v1/drawings/{drawing_id}")
     assert detail.status_code == 200
     assert len(detail.json()["revisions"]) == 2

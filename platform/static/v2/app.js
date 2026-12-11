@@ -2386,6 +2386,17 @@
       toast(error.message, true);
     }
   });
+  $('coverage-check').addEventListener('click', async () => {
+    try {
+      const data = await api('/provenance/coverage');
+      const missing = (data.items || []).filter((item) => !item.complete);
+      $('coverage-result').innerHTML = `
+        <div class="row"><span>已发布结果</span><span>${esc(data.covered)}/${esc(data.total)} 完整 · 覆盖 ${esc((data.coverage * 100).toFixed(1))}%</span></div>
+        ${missing.length ? `<ul>${missing.map((item) => `<li><code>${esc(item.release_id)}</code> 缺 ${esc((item.missing || []).join('、'))}</li>`).join('')}</ul>` : ''}`;
+    } catch (error) {
+      toast(error.message, true);
+    }
+  });
 
   $('refresh').addEventListener('click', refresh);
   $('project').addEventListener('change', refresh);

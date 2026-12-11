@@ -5100,6 +5100,48 @@ def create_v2_app(
             flux_tolerance_phi0,
         )
 
+    @app.get("/v1/provenance/coverage")
+    def provenance_coverage(
+        project_id: str | None = None,
+        session: Session = Depends(_db),
+        actor: Actor = Depends(require_roles("reviewer", "admin")),
+    ):
+        statement = select(m.DrawingRelease).where(
+            m.DrawingRelease.status == "published"
+        )
+        if project_id is not None:
+            statement = statement.join(
+                m.Drawing, m.Drawing.id == m.DrawingRelease.drawing_id
+            ).where(m.Drawing.project_id == project_id)
+        releases = session.scalars(
+            statement.order_by(m.DrawingRelease.id)
+        ).all()
+        items = []
+        missing_count = 0
+        for release in releases:
+            missing = _release_provenance_missing(session, release)
+            complete = not missing
+            if not complete:
+                missing_count += 1
+            items.append(
+                {
+                    "release_id": release.id,
+                    "drawing_id": release.drawing_id,
+                    "complete": complete,
+                    "missing": missing,
+                }
+            )
+        total = len(items)
+        covered = total - missing_count
+        return {
+            "project_id": project_id,
+            "total": total,
+            "covered": covered,
+            "missing": missing_count,
+            "coverage": (covered / total) if total else 1.0,
+            "items": items,
+        }
+
     @app.get("/v1/provenance/{entity_type}/{entity_id}")
     def get_provenance(
         entity_type: str, entity_id: str, session: Session = Depends(_db)

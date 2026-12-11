@@ -737,6 +737,10 @@ def main() -> None:
                 page.wait_for_function(
                     "document.getElementById('audit-list').textContent.includes('confirm_impact')"
                 )
+                page.click("#coverage-check")
+                page.wait_for_function(
+                    "document.getElementById('coverage-result').textContent.includes('100.0%')"
+                )
                 assert not console_errors, console_errors
                 browser.close()
             print("E2E UI smoke passed")
