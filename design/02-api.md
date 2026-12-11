@@ -154,6 +154,9 @@ Authorization: Bearer <token>
 | `GET` | `/objects/{object_id}` | 对象详情与当前修订 | 项目成员 |
 | `POST` | `/objects/{object_id}/revisions` | 新增对象修订 | architect |
 | `POST` | `/object-revisions/{revision_id}/review` | 核验对象修订 | reviewer |
+| `POST` | `/object-definitions` | 新增对象定义模板 | architect |
+| `GET` | `/object-definitions` | 按项目查询对象定义 | 项目成员 |
+| `GET` | `/object-definitions/{id}` | 定义模板属性与实例 | 项目成员 |
 | `GET` | `/objects/{object_id}/trace` | 对象追溯（结构/端口/模型/图纸/测次） | 项目成员 |
 | `GET` | `/objects/{object_id}/children` | 子对象列表 | 项目成员 |
 
@@ -168,11 +171,12 @@ Authorization: Bearer <token>
   "kind": "元件",
   "name": "JJ-A 约瑟夫森结",
   "configuration_id": "CFG-SQ01-DESIGN",
+  "definition_id": "DEF-JJ",
   "summary": "双结 SQUID 的 A 结"
 }
 ```
 
-服务端校验：父对象存在、`level = parent.level + 1`、无环、项目一致。
+服务端校验：父对象存在、`level = parent.level + 1`、无环、项目一致；定义模板必须存在且属于同一项目。
 
 **`GET /objects/{object_id}/trace` 响应示例：**
 
@@ -200,7 +204,7 @@ Authorization: Bearer <token>
 | `GET` | `/requirements/{id}` | 需求、修订与分配 | 项目成员 |
 | `POST` | `/configurations` | 新建设计/制造/测试配置 | architect |
 | `GET` | `/configurations` | 配置列表 | 项目成员 |
-| `POST` | `/bom-items` | 新增 BOM 项 | architect |
+| `POST` | `/bom-items` | 新增 BOM 项；校验项目一致、重复行与循环引用 | architect |
 | `GET` | `/bom-items` | 按配置查询 BOM | 项目成员 |
 
 ### 2.3 端口、连接与内部传递
@@ -600,7 +604,10 @@ Authorization: Bearer <token>
 | 方法 | 路径 | 说明 | 权限 |
 |---|---|---|---|
 | `POST` | `/change-requests` | 创建通用变更单 | architect |
+| `GET` | `/change-requests` | 按项目查询变更单 | 项目成员 |
+| `GET` | `/change-requests/{id}` | 变更单详情 | 项目成员 |
 | `POST` | `/change-requests/{id}/impact` | 计算影响 | architect |
+| `GET` | `/impact-assessments?change_id=` | 按变更单查询影响评估历史 | 项目成员 |
 | `GET` | `/impact-assessments/{id}` | 影响清单 | 项目成员 |
 | `POST` | `/impact-assessments/{id}/confirm` | 确认影响 | reviewer |
 | `POST` | `/impact-items/{id}/override` | 工程师改判 | reviewer |

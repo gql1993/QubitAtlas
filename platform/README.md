@@ -248,7 +248,7 @@ python scripts/upload_100mb_check.py
 python scripts/e2e_ui_smoke.py
 ```
 
-`e2e_ui_smoke.py` 使用 Playwright 驱动本机 Chrome：打开 `/ui/`、验证对象追溯与对象新增、通过页面新增图纸、上传初始源文件、四项核验、创建变更单、回传变更文件、再次核验、创建并冻结基线、上传 PDF 并发布，刷新页面验证发布记录可恢复，在测次页保存 `flux_phi0` 条件，在主数据页完成需求修订、核验、分配、BOM 录入与对象定义创建，并在变更影响页创建变更单、计算影响清单并确认。
+`e2e_ui_smoke.py` 使用 Playwright 驱动本机 Chrome：打开 `/ui/`、验证对象追溯与对象新增、通过页面新增图纸、上传初始源文件、四项核验、创建变更单、回传变更文件、再次核验、创建并冻结基线、上传 PDF 并发布，刷新页面验证发布记录可恢复，在测次页保存 `flux_phi0` 条件，在主数据页完成需求修订、核验、分配、BOM 录入与对象定义创建，并用模板创建对象实例，最后在变更影响页创建变更单、计算影响清单并确认。
 
 CI 配置位于 [.github/workflows/ci.yml](../.github/workflows/ci.yml)：Ubuntu 上运行完整 pytest，在独立 job 中安装 Playwright Chromium 后运行浏览器 E2E，并启动 PostgreSQL 16 服务运行迁移演练。
 

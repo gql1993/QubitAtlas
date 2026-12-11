@@ -299,6 +299,39 @@ def main() -> None:
                     "document.getElementById('definition-detail').textContent.includes('E2E Transmon 模板')"
                 )
                 assert "EJ_GHz" in page.locator("#definition-detail").inner_text()
+                definition_id = page.locator(
+                    "[data-definition].selected"
+                ).get_attribute("data-definition")
+
+                page.click('[data-view="objects"]')
+                page.wait_for_selector("[data-object]")
+                page.click("#new-object")
+                page.wait_for_selector("#create-object-form")
+                page.wait_for_function(
+                    "document.getElementById('create-object-form')"
+                    ".elements.definition_id.options.length > 1"
+                )
+                page.select_option(
+                    '#create-object-form select[name="definition_id"]',
+                    definition_id,
+                )
+                assert (
+                    page.locator(
+                        '#create-object-form input[name="kind"]'
+                    ).input_value()
+                    == "器件"
+                )
+                page.fill(
+                    '#create-object-form input[name="name"]', "E2E 模板实例"
+                )
+                page.select_option(
+                    '#create-object-form select[name="parent_id"]', "OBJ-CHIP"
+                )
+                page.click('#create-object-form button[type="submit"]')
+                page.wait_for_function(
+                    "document.getElementById('trace').textContent.includes('E2E 模板实例')"
+                )
+                assert definition_id in page.locator("#trace").inner_text()
 
                 page.click('[data-view="impact"]')
                 page.wait_for_selector("[data-change]")
