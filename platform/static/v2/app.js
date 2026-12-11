@@ -11,12 +11,14 @@
     samples: [],
     requirements: [],
     configurations: [],
+    changes: [],
     jobs: [],
     selectedObject: null,
     selectedDrawing: null,
     selectedMeasurement: null,
     selectedRequirement: null,
     selectedConfiguration: null,
+    selectedChange: null,
     selectedJob: null,
     releaseIds: {}
   };
@@ -37,7 +39,7 @@
 
   // Monotonic render tokens: an in-flight fetch must not repaint the detail
   // panel after a newer selection (or after the user started editing it).
-  const renderSeq = { requirement: 0, configuration: 0 };
+  const renderSeq = { requirement: 0, configuration: 0, change: 0 };
 
   let toastTimer;
   function toast(message, isError = false) {
@@ -107,6 +109,7 @@
       if (state.view === 'drawings') await loadDrawings();
       if (state.view === 'measurements') await loadMeasurements();
       if (state.view === 'master') await loadMaster();
+      if (state.view === 'impact') await loadImpact();
       if (state.view === 'jobs') await loadJobs();
     } catch (error) {
       toast(error.message, true);
@@ -771,6 +774,143 @@
     }
   }
 
+  const CLASS_LABEL = { recompute: '需重算', review: '需复核', valid: '仍有效' };
+  const CLASS_BADGE = { recompute: 'red', review: 'orange', valid: 'green' };
+
+  async function loadImpact() {
+    const data = await api(`/change-requests?project_id=${encodeURIComponent(state.project)}`);
+    state.changes = data.items || [];
+    $('change-count').textContent = `${state.changes.length} 个`;
+    if (!state.changes.some((item) => item.id === state.selectedChange)) {
+      state.selectedChange = state.changes[0]?.id || null;
+    }
+    $('change-list').innerHTML = state.changes.length
+      ? state.changes.map((item) => `
+        <button type="button" class="item ${state.selectedChange === item.id ? 'selected' : ''}" data-change="${esc(item.id)}">
+          <strong>${esc(item.entity_id)}</strong>
+          <small>${esc(item.change_type)} · ${esc(item.scope)} · ${esc(item.status)}</small>
+        </button>`).join('')
+      : '<p class="empty">暂无变更单。</p>';
+    if (state.selectedChange) {
+      await showChange(state.selectedChange);
+    } else {
+      $('change-detail').innerHTML = '<p class="muted">选择变更单查看影响。</p>';
+    }
+  }
+
+  async function showChange(id) {
+    state.selectedChange = id;
+    const seq = ++renderSeq.change;
+    document.querySelectorAll('[data-change]').forEach((node) => {
+      node.classList.toggle('selected', node.dataset.change === id);
+    });
+    try {
+      const [change, assessments] = await Promise.all([
+        api(`/change-requests/${encodeURIComponent(id)}`),
+        api(`/impact-assessments?change_id=${encodeURIComponent(id)}`)
+      ]);
+      if (seq !== renderSeq.change) return;
+      const parts = [];
+      parts.push(`<div class="row"><strong>${esc(change.id)}</strong><span class="badge blue">${esc(change.change_type)}</span></div>`);
+      parts.push(`<div class="row"><span>对象</span><span>${esc(change.entity_type)} · ${esc(change.entity_id)}</span></div>`);
+      parts.push(`<div class="row"><span>范围</span><span>${esc(change.scope)}</span></div>`);
+      parts.push(`<div class="row"><span>原因</span><span>${esc(change.reason)}</span></div>`);
+      parts.push(`<div class="row"><span>状态</span><span>${esc(change.status)}</span></div>`);
+      const latest = (assessments.items || [])[0];
+      if (latest) {
+        parts.push(`<h3>影响清单 · ${esc(latest.status)}</h3>`);
+        parts.push(`<div class="row"><span>评估</span><code>${esc(latest.id)}</code></div>`);
+        parts.push(latest.items.length ? `<ul>${latest.items.map((item) => `
+          <li>
+            <span class="badge ${CLASS_BADGE[item.classification] || 'blue'}">${esc(CLASS_LABEL[item.classification] || item.classification)}</span>
+            <strong>${esc(item.target_id)}</strong> <small>${esc(item.target_type)}</small>
+            <div class="muted">${esc(item.causal_path.join(' → '))}</div>
+            <div class="muted">${esc(item.reason)}</div>
+          </li>`).join('')}</ul>` : '<p class="muted">无受影响条目。</p>');
+        if (latest.status === 'calculated') {
+          parts.push(`
+            <form class="form" data-action="confirm-impact" data-assessment="${esc(latest.id)}">
+              <div class="field"><label>确认说明</label><input name="note" maxlength="2000"></div>
+              <div class="actions"><button type="submit" class="primary">确认影响清单</button></div>
+            </form>`);
+        }
+      }
+      parts.push(`
+        <h3>计算影响</h3>
+        <form class="form" data-action="compute-impact" data-change="${esc(id)}">
+          <div class="field"><label>字段差异 JSON</label><textarea name="field_diff" placeholder='{"target_min":{"old":4.0,"new":4.5,"unit":"GHz"}}'></textarea></div>
+          <div class="actions"><button type="submit" class="primary">计算影响</button></div>
+        </form>`);
+      $('change-detail').innerHTML = parts.join('');
+    } catch (error) {
+      if (seq !== renderSeq.change) return;
+      $('change-detail').innerHTML = `<p class="empty">${esc(error.message)}</p>`;
+      toast(error.message, true);
+    }
+  }
+
+  async function showNewChangeForm() {
+    $('new-change-form').innerHTML = `
+      <form class="form" id="create-change-form">
+        <div class="field"><label>变更类型 *</label><select name="change_type">
+          <option value="requirement">需求</option><option value="drawing">图纸</option>
+          <option value="design_delivery">设计交付</option><option value="parameter">参数</option>
+          <option value="test_timing">测试时序</option><option value="other">其他</option>
+        </select></div>
+        <div class="field"><label>实体类型 *</label><select name="entity_type">
+          <option value="requirement">需求</option><option value="drawing">图纸</option>
+          <option value="design_delivery">设计交付</option><option value="parameter">参数</option>
+          <option value="model_contract">模型合同</option><option value="test_recipe">测试配方</option>
+          <option value="measurement_run">测次</option><option value="object">工程对象</option>
+        </select></div>
+        <div class="field"><label>实体 ID *</label><input name="entity_id" required maxlength="80"></div>
+        <div class="field"><label>基线修订</label><input name="base_revision_id" maxlength="80"></div>
+        <div class="field"><label>范围 *</label><input name="scope" required maxlength="120" value="*"></div>
+        <div class="field"><label>原因 *</label><textarea name="reason" required maxlength="4000"></textarea></div>
+        <div class="actions"><button type="submit" class="primary">创建变更单</button><button type="button" data-cancel-impact>取消</button></div>
+      </form>`;
+  }
+
+  async function handleImpactSubmit(event) {
+    const form = event.target;
+    const action = form.dataset.action || form.id;
+    if (!['create-change-form', 'compute-impact', 'confirm-impact'].includes(action)) return;
+    event.preventDefault();
+    const submit = form.querySelector('[type="submit"]');
+    if (submit) submit.disabled = true;
+    try {
+      if (action === 'create-change-form') {
+        const values = Object.fromEntries(new FormData(form).entries());
+        if (!values.base_revision_id) delete values.base_revision_id;
+        const created = await apiPost('/change-requests', { ...values, project_id: state.project });
+        $('new-change-form').innerHTML = '';
+        state.selectedChange = created.id;
+        await loadImpact();
+        toast('变更单已创建。');
+      } else if (action === 'compute-impact') {
+        const raw = form.elements.field_diff.value.trim();
+        let fieldDiff;
+        try {
+          fieldDiff = raw ? JSON.parse(raw) : {};
+        } catch {
+          throw new Error('字段差异必须是合法 JSON');
+        }
+        await apiPost(`/change-requests/${encodeURIComponent(form.dataset.change)}/impact`, { field_diff: fieldDiff });
+        await loadImpact();
+        toast('影响清单已计算。');
+      } else if (action === 'confirm-impact') {
+        await apiPost(`/impact-assessments/${encodeURIComponent(form.dataset.assessment)}/confirm`, {
+          note: form.elements.note.value
+        });
+        await loadImpact();
+        toast('影响清单已确认。');
+      }
+    } catch (error) {
+      if (submit) submit.disabled = false;
+      toast(error.message, true);
+    }
+  }
+
   async function loadJobs() {
     const data = await api('/jobs');
     state.jobs = data.items || [];
@@ -855,6 +995,22 @@
       if (event.target.closest('[data-cancel-master]')) node.innerHTML = '';
     });
   });
+  document.getElementById('change-list').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-change]');
+    if (button) showChange(button.dataset.change);
+  });
+  $('new-change').addEventListener('click', () => {
+    if ($('new-change-form').innerHTML.trim()) {
+      $('new-change-form').innerHTML = '';
+    } else {
+      showNewChangeForm();
+    }
+  });
+  $('new-change-form').addEventListener('submit', handleImpactSubmit);
+  $('new-change-form').addEventListener('click', (event) => {
+    if (event.target.closest('[data-cancel-impact]')) $('new-change-form').innerHTML = '';
+  });
+  $('change-detail').addEventListener('submit', handleImpactSubmit);
   document.getElementById('measurement-detail').addEventListener('submit', handleMeasurementSubmit);
   document.getElementById('measurement-detail').addEventListener('click', handleMeasurementClick);
   document.getElementById('job-list').addEventListener('click', (event) => {

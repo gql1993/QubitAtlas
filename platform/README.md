@@ -72,7 +72,7 @@ python -m uvicorn app.v2.main:app --host 127.0.0.1 --port 8766
 
 浏览器打开 `http://127.0.0.1:8766/ui/` 使用 V0.2 工作台：
 
-- 对象追溯、图纸台账、测次、需求与 BOM 主数据、作业队列；
+- 对象追溯、图纸台账、测次、需求与 BOM 主数据、变更影响、作业队列；
 - 新增图纸、上传初始源文件、创建变更单、上传变更回传、四项核验；
 - 创建并冻结输入基线、创建发布记录、上传外部 CAD PDF、发布；
 - 刷新页面后按当前修订恢复发布记录和状态；
@@ -81,7 +81,7 @@ python -m uvicorn app.v2.main:app --host 127.0.0.1 --port 8766
 
 `seed_v2_demo.py` 可重复执行：数据库已有工程对象时会跳过导入。
 
-当前完整测试集为 **90 项通过**：原有 14 项 MVP 测试、5 项黄金案例/影响结构测试、4 项迁移与审计不可变测试、63 项 `/v1` API/UI/解析/差异/DRC/CAD/主数据测试、3 项内容寻址存储测试、1 项 PostgreSQL DDL 编译测试。现有 `data/platform.sqlite3` 的迁移副本已验证：22 个对象、22 个对象修订、12 个端口、6 条连接、6 个模型合同、5 条交付边、4 张图纸、2 个候选修订、2 个文件均进入目标表；16 张旧表仍以 `legacy_*` 保留。`0003` 校验通过后，删除 `legacy_*` 仍需单独审批，不在自动迁移中执行。
+当前完整测试集为 **91 项通过**：原有 14 项 MVP 测试、5 项黄金案例/影响结构测试、4 项迁移与审计不可变测试、64 项 `/v1` API/UI/解析/差异/DRC/CAD/主数据测试、3 项内容寻址存储测试、1 项 PostgreSQL DDL 编译测试。现有 `data/platform.sqlite3` 的迁移副本已验证：22 个对象、22 个对象修订、12 个端口、6 条连接、6 个模型合同、5 条交付边、4 张图纸、2 个候选修订、2 个文件均进入目标表；16 张旧表仍以 `legacy_*` 保留。`0003` 校验通过后，删除 `legacy_*` 仍需单独审批，不在自动迁移中执行。
 
 `/v1` API 当前端点：
 
@@ -197,8 +197,10 @@ python -m uvicorn app.v2.main:app --host 127.0.0.1 --port 8766
 | `GET` | `/v1/drawing-releases/{id}` | 查询发布记录 |
 | `GET` | `/v1/provenance/{entity_type}/{entity_id}` | 查询来源链及完整性 |
 | `POST` | `/v1/change-requests` | 创建通用变更单 |
+| `GET` | `/v1/change-requests` | 按项目查询变更单 |
 | `GET` | `/v1/change-requests/{id}` | 查询变更单 |
 | `POST` | `/v1/change-requests/{id}/impact` | 计算影响 |
+| `GET` | `/v1/impact-assessments?change_id=` | 按变更单查询影响评估历史 |
 | `GET` | `/v1/impact-assessments/{id}` | 查询影响清单 |
 | `POST` | `/v1/impact-assessments/{id}/confirm` | 确认影响清单并写审计事件 |
 
@@ -246,7 +248,7 @@ python scripts/upload_100mb_check.py
 python scripts/e2e_ui_smoke.py
 ```
 
-`e2e_ui_smoke.py` 使用 Playwright 驱动本机 Chrome：打开 `/ui/`、验证对象追溯、通过页面新增图纸、上传初始源文件、四项核验、创建变更单、回传变更文件、再次核验、创建并冻结基线、上传 PDF 并发布，刷新页面验证发布记录可恢复，在测次页保存 `flux_phi0` 条件，并在主数据页完成需求修订、核验、分配与 BOM 录入。
+`e2e_ui_smoke.py` 使用 Playwright 驱动本机 Chrome：打开 `/ui/`、验证对象追溯、通过页面新增图纸、上传初始源文件、四项核验、创建变更单、回传变更文件、再次核验、创建并冻结基线、上传 PDF 并发布，刷新页面验证发布记录可恢复，在测次页保存 `flux_phi0` 条件，在主数据页完成需求修订、核验、分配与 BOM 录入，并在变更影响页创建变更单、计算影响清单并确认。
 
 CI 配置位于 [.github/workflows/ci.yml](../.github/workflows/ci.yml)：Ubuntu 上运行完整 pytest，在独立 job 中安装 Playwright Chromium 后运行浏览器 E2E，并启动 PostgreSQL 16 服务运行迁移演练。
 

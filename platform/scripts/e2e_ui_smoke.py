@@ -265,6 +265,63 @@ def main() -> None:
                 page.wait_for_function(
                     "document.getElementById('bom-detail').textContent.includes('OBJ-CHIP → OBJ-Q1')"
                 )
+
+                page.click('[data-view="impact"]')
+                page.wait_for_selector("[data-change]")
+                page.wait_for_timeout(500)
+                page.click("#new-change")
+                page.select_option(
+                    '#create-change-form [name="change_type"]', "other"
+                )
+                page.select_option(
+                    '#create-change-form [name="entity_type"]', "object"
+                )
+                page.fill(
+                    '#create-change-form [name="entity_id"]', "OBJ-QC"
+                )
+                page.fill('#create-change-form [name="reason"]', "E2E 变更单")
+                page.click('#create-change-form button[type="submit"]')
+                page.wait_for_function(
+                    "document.getElementById('change-detail').textContent.includes('OBJ-QC')"
+                )
+                page.wait_for_selector(
+                    '#change-detail form[data-action="compute-impact"]'
+                )
+                page.fill(
+                    '#change-detail form[data-action="compute-impact"] textarea[name="field_diff"]',
+                    '{"note": {"old": "a", "new": "b"}}',
+                )
+                page.click(
+                    '#change-detail form[data-action="compute-impact"] button[type="submit"]'
+                )
+                page.wait_for_function(
+                    "document.getElementById('change-detail').textContent.includes('无受影响条目')"
+                )
+
+                page.locator('[data-change="CHG-REQ-001"]').click()
+                page.wait_for_function(
+                    "document.getElementById('change-detail').textContent.includes('CHG-REQ-001')"
+                )
+                page.wait_for_timeout(500)
+                page.fill(
+                    '#change-detail form[data-action="compute-impact"] textarea[name="field_diff"]',
+                    '{"target_min": {"old": 4.0, "new": 4.5, "unit": "GHz"}}',
+                )
+                page.click(
+                    '#change-detail form[data-action="compute-impact"] button[type="submit"]'
+                )
+                page.wait_for_selector(
+                    '#change-detail form[data-action="confirm-impact"]'
+                )
+                detail_text = page.locator("#change-detail").inner_text()
+                assert "MC-CHIP-IND" in detail_text, detail_text
+                assert "需复核" in detail_text, detail_text
+                page.click(
+                    '#change-detail form[data-action="confirm-impact"] button[type="submit"]'
+                )
+                page.wait_for_function(
+                    "document.getElementById('change-detail').textContent.includes('影响清单 · confirmed')"
+                )
                 assert not console_errors, console_errors
                 browser.close()
             print("E2E UI smoke passed")

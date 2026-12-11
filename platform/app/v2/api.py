@@ -73,6 +73,10 @@ class ChangeOut(BaseModel):
     created_at: datetime
 
 
+class ChangeListOut(BaseModel):
+    items: list[ChangeOut]
+
+
 class ImpactRequest(BaseModel):
     field_diff: dict[str, Any] = Field(default_factory=dict)
 
@@ -477,6 +481,10 @@ class ImpactAssessmentOut(BaseModel):
     confirmed_by: str | None
     confirmed_at: datetime | None
     items: list[ImpactItemOut]
+
+
+class ImpactAssessmentListOut(BaseModel):
+    items: list[ImpactAssessmentOut]
 
 
 def _assessment_out(session: Session, assessment: m.ImpactAssessment) -> ImpactAssessmentOut:
@@ -5900,6 +5908,20 @@ def create_v2_app(
         session.refresh(change)
         return ChangeOut.model_validate(change)
 
+    @app.get("/v1/change-requests", response_model=ChangeListOut)
+    def list_changes(
+        project_id: str | None = None, session: Session = Depends(_db)
+    ):
+        statement = select(m.ChangeRequest)
+        if project_id is not None:
+            statement = statement.where(m.ChangeRequest.project_id == project_id)
+        changes = session.scalars(
+            statement.order_by(m.ChangeRequest.created_at.desc(), m.ChangeRequest.id)
+        ).all()
+        return ChangeListOut(
+            items=[ChangeOut.model_validate(change) for change in changes]
+        )
+
     @app.get("/v1/change-requests/{change_id}", response_model=ChangeOut)
     def get_change(change_id: str, session: Session = Depends(_db)):
         change = session.get(m.ChangeRequest, change_id)
@@ -5923,6 +5945,25 @@ def create_v2_app(
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         return _assessment_out(session, assessment)
+
+    @app.get(
+        "/v1/impact-assessments",
+        response_model=ImpactAssessmentListOut,
+    )
+    def list_impact_assessments(
+        change_id: str, session: Session = Depends(_db)
+    ):
+        assessments = session.scalars(
+            select(m.ImpactAssessment)
+            .where(m.ImpactAssessment.change_id == change_id)
+            .order_by(m.ImpactAssessment.created_at.desc(), m.ImpactAssessment.id)
+        ).all()
+        return ImpactAssessmentListOut(
+            items=[
+                _assessment_out(session, assessment)
+                for assessment in assessments
+            ]
+        )
 
     @app.get(
         "/v1/impact-assessments/{assessment_id}",

@@ -30,6 +30,7 @@
     <button type="button" data-view="drawings">图纸</button>
     <button type="button" data-view="measurements">测次</button>
     <button type="button" data-view="master">需求与BOM</button>
+    <button type="button" data-view="impact">变更影响</button>
     <button type="button" data-view="jobs">作业</button>
   </nav>
 
@@ -98,6 +99,23 @@
         <section class="panel">
           <div class="panel-head"><h2>BOM</h2></div>
           <div id="bom-detail" class="trace"><p class="muted">选择配置查看 BOM。</p></div>
+        </section>
+      </div>
+    </section>
+
+    <section id="view-impact" class="view" hidden>
+      <div class="split">
+        <section class="panel">
+          <div class="panel-head">
+            <h2>变更单</h2>
+            <div class="head-actions"><span id="change-count" class="muted"></span><button type="button" id="new-change" class="primary">＋ 新增</button></div>
+          </div>
+          <div id="new-change-form"></div>
+          <div id="change-list" class="list"></div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>影响清单</h2></div>
+          <div id="change-detail" class="trace"><p class="muted">选择变更单查看影响。</p></div>
         </section>
       </div>
     </section>
