@@ -7,6 +7,8 @@
     token: localStorage.getItem('v2.token') || '',
     objects: [],
     interfaces: { ports: [], connections: [], transfers: [] },
+    contracts: [],
+    deliveryEdges: [],
     drawings: [],
     deliveries: [],
     simulations: [],
@@ -22,6 +24,7 @@
     jobs: [],
     selectedObject: null,
     selectedPort: null,
+    selectedContract: null,
     selectedDrawing: null,
     selectedDelivery: null,
     selectedSimulation: null,
@@ -52,7 +55,7 @@
 
   // Monotonic render tokens: an in-flight fetch must not repaint the detail
   // panel after a newer selection (or after the user started editing it).
-  const renderSeq = { requirement: 0, configuration: 0, definition: 0, change: 0, simulation: 0, delivery: 0, port: 0, parameter: 0, benchmark: 0 };
+  const renderSeq = { requirement: 0, configuration: 0, definition: 0, change: 0, simulation: 0, delivery: 0, port: 0, parameter: 0, benchmark: 0, contract: 0 };
 
   let toastTimer;
   function toast(message, isError = false) {
@@ -120,6 +123,7 @@
     try {
       if (state.view === 'objects') await loadObjects();
       if (state.view === 'interfaces') await loadInterfaces();
+      if (state.view === 'models') await loadModels();
       if (state.view === 'drawings') await loadDrawings();
       if (state.view === 'deliveries') await loadDeliveries();
       if (state.view === 'simulations') await loadSimulations();
@@ -433,6 +437,195 @@
       await apiPost(`/connections/${encodeURIComponent(button.dataset.connection)}/verify`);
       await loadInterfaces();
       toast('连接已核验。');
+    } catch (error) {
+      toast(error.message, true);
+    }
+  }
+
+  async function loadModels() {
+    const [contracts, edges] = await Promise.all([
+      api(`/model-contracts?project_id=${encodeURIComponent(state.project)}`),
+      api(`/delivery-edges?project_id=${encodeURIComponent(state.project)}`)
+    ]);
+    state.contracts = contracts.items || [];
+    state.deliveryEdges = edges.items || [];
+    $('contract-count').textContent = `${state.contracts.length} 个`;
+    if (!state.contracts.some((item) => item.id === state.selectedContract)) {
+      state.selectedContract = state.contracts[0]?.id || null;
+    }
+    $('contract-list').innerHTML = state.contracts.length
+      ? state.contracts.map((item) => `
+        <button type="button" class="item ${state.selectedContract === item.id ? 'selected' : ''}" data-contract="${esc(item.id)}">
+          <strong>${esc(item.name)}</strong>
+          <small>${esc(item.owner_object_name || item.owner_object_id)} · ${esc(item.status)}</small>
+        </button>`).join('')
+      : '<p class="empty">暂无模型合同。</p>';
+    if (state.selectedContract) {
+      await showContract(state.selectedContract);
+    } else {
+      $('contract-detail').innerHTML = '<p class="muted">选择合同查看输入输出、修订与交付边。</p>';
+    }
+  }
+
+  function contractRevisionOptions() {
+    return state.contracts
+      .filter((contract) => contract.current_revision_id)
+      .map((contract) => (
+        `<option value="${esc(contract.current_revision_id)}">${esc(contract.owner_object_name || contract.owner_object_id)} · ${esc(contract.name)}</option>`
+      )).join('');
+  }
+
+  async function showContract(id) {
+    state.selectedContract = id;
+    const seq = ++renderSeq.contract;
+    document.querySelectorAll('[data-contract]').forEach((node) => {
+      node.classList.toggle('selected', node.dataset.contract === id);
+    });
+    try {
+      const detail = await api(`/model-contracts/${encodeURIComponent(id)}`);
+      if (seq !== renderSeq.contract) return;
+      const contract = detail.contract;
+      const revisions = detail.revisions || [];
+      const candidate = revisions.find((item) => item.status === 'candidate');
+      const current = revisions.find((item) => item.status === 'current');
+      const shown = current || candidate;
+      const parts = [];
+      parts.push(`<div class="row"><strong>${esc(contract.name)}</strong><span class="badge blue">${esc(contract.status)}</span></div>`);
+      parts.push(`<div class="row"><span>归属对象</span><span>${esc(contract.owner_object_id)}</span></div>`);
+      parts.push(`<div class="row"><span>当前修订</span><code>${esc(contract.current_revision_id || '无')}</code></div>`);
+      parts.push(`<div class="row"><span>候选修订</span><code>${esc(contract.candidate_revision_id || '无')}</code></div>`);
+      if (shown) {
+        parts.push(`<div class="row"><span>标定状态</span><span class="badge ${shown.calibration_status === 'calibrated' ? 'green' : 'orange'}">${esc(shown.calibration_status)}</span></div>`);
+        parts.push(`<h3>输入</h3><pre>${esc(JSON.stringify(shown.inputs || [], null, 2))}</pre>`);
+        parts.push(`<h3>输出</h3><pre>${esc(JSON.stringify(shown.outputs || [], null, 2))}</pre>`);
+      }
+      parts.push(`<h3>修订历史 (${revisions.length})</h3>`);
+      parts.push(revisions.length ? `<ul>${revisions.map((item) => `
+        <li><code>${esc(item.id)}</code> · #${esc(item.revision_no)} · <span class="badge ${item.status === 'current' ? 'green' : 'orange'}">${esc(item.status)}</span> · ${esc(item.calibration_status)}</li>`).join('')}</ul>` : '<p class="muted">暂无修订。</p>');
+
+      if (candidate) {
+        parts.push(`
+          <form class="form" data-action="review-contract" data-contract="${esc(id)}" data-revision="${esc(candidate.id)}">
+            <div class="field"><label>核验结论</label><select name="decision"><option value="accept">通过</option><option value="reject">退回</option></select></div>
+            <div class="field"><label>说明</label><input name="note" maxlength="2000"></div>
+            <div class="actions"><button type="submit" class="primary">提交核验</button></div>
+          </form>`);
+      }
+
+      const edges = state.deliveryEdges.filter(
+        (item) => item.from?.contract_id === id || item.to?.contract_id === id
+      );
+      parts.push(`<h3>交付边 (${edges.length})</h3>`);
+      parts.push(edges.length ? `<ul>${edges.map((item) => `
+        <li>
+          <code>${esc(item.from?.contract_name || '—')}</code> →
+          <code>${esc(item.to?.contract_name || '—')}</code>
+          <span class="badge ${item.status === 'verified' ? 'green' : item.status === 'stale' ? 'red' : 'orange'}">${esc(item.status)}</span>
+          <div class="muted">${esc(item.from?.object_name || '')} → ${esc(item.to?.object_name || '')} · ${esc(item.from?.revision_id || '')} → ${esc(item.to?.revision_id || '')}</div>
+          ${item.status === 'recorded' || item.status === 'stale' ? `<div class="actions"><button type="button" data-action="verify-delivery-edge" data-edge="${esc(item.id)}">核验交付边</button></div>` : ''}
+        </li>`).join('')}</ul>` : '<p class="muted">暂无交付边。</p>');
+
+      parts.push(`
+        <h3>新建交付边</h3>
+        <form class="form" data-action="create-delivery-edge">
+          <div class="field"><label>源合同修订</label><select name="from_contract_revision_id">${contractRevisionOptions()}</select></div>
+          <div class="field"><label>目标合同修订</label><select name="to_contract_revision_id">${contractRevisionOptions()}</select></div>
+          <div class="field"><label>条件 JSON</label><textarea name="condition">{}</textarea></div>
+          <div class="actions"><button type="submit" class="primary">建立交付边</button></div>
+        </form>`);
+      $('contract-detail').innerHTML = parts.join('');
+    } catch (error) {
+      if (seq !== renderSeq.contract) return;
+      $('contract-detail').innerHTML = `<p class="empty">${esc(error.message)}</p>`;
+      toast(error.message, true);
+    }
+  }
+
+  async function showNewContractForm() {
+    await ensureObjects();
+    $('new-contract-form').innerHTML = `
+      <form class="form" id="create-contract-form">
+        <div class="field"><label>名称 *</label><input name="name" required maxlength="200"></div>
+        <div class="field"><label>归属对象</label><select name="owner_object_id">${objectOptions()}</select></div>
+        <div class="field"><label>输入 JSON</label><textarea name="inputs">[{"name": "EJ_eff"}, {"name": "EC"}]</textarea></div>
+        <div class="field"><label>输出 JSON</label><textarea name="outputs">[{"name": "f01"}]</textarea></div>
+        <div class="field"><label>条件 JSON</label><textarea name="conditions">{}</textarea></div>
+        <div class="field"><label>求解方法</label><input name="solver_method" maxlength="120"></div>
+        <div class="field"><label>标定状态</label><select name="calibration_status">
+          <option value="uncalibrated">未标定</option><option value="partial">部分标定</option><option value="calibrated">已标定</option>
+        </select></div>
+        <div class="actions"><button type="submit" class="primary">创建合同</button><button type="button" data-cancel-contract>取消</button></div>
+      </form>`;
+  }
+
+  async function handleModelSubmit(event) {
+    const form = event.target;
+    const action = form.dataset.action || form.id;
+    if (!['create-contract-form', 'review-contract', 'create-delivery-edge'].includes(action)) return;
+    event.preventDefault();
+    const submit = form.querySelector('[type="submit"]');
+    if (submit) submit.disabled = true;
+    try {
+      if (action === 'create-contract-form') {
+        let inputs, outputs, conditions;
+        try {
+          inputs = JSON.parse(form.elements.inputs.value || '[]');
+          outputs = JSON.parse(form.elements.outputs.value || '[]');
+          conditions = JSON.parse(form.elements.conditions.value || '{}');
+        } catch {
+          throw new Error('输入、输出与条件必须是合法 JSON');
+        }
+        const payload = {
+          owner_object_id: form.elements.owner_object_id.value,
+          name: form.elements.name.value,
+          inputs,
+          outputs,
+          conditions,
+          calibration_status: form.elements.calibration_status.value
+        };
+        if (form.elements.solver_method.value.trim()) {
+          payload.solver_method = form.elements.solver_method.value.trim();
+        }
+        const created = await apiPost('/model-contracts', payload);
+        $('new-contract-form').innerHTML = '';
+        state.selectedContract = created.id;
+        await loadModels();
+        toast('模型合同已创建。');
+      } else if (action === 'review-contract') {
+        await apiPost(`/model-contract-revisions/${encodeURIComponent(form.dataset.revision)}/review`, {
+          decision: form.elements.decision.value,
+          note: form.elements.note.value
+        });
+        await loadModels();
+        toast('模型合同核验已提交。');
+      } else if (action === 'create-delivery-edge') {
+        let condition;
+        try {
+          condition = JSON.parse(form.elements.condition.value || '{}');
+        } catch {
+          throw new Error('条件必须是合法 JSON');
+        }
+        await apiPost('/delivery-edges', {
+          from_contract_revision_id: form.elements.from_contract_revision_id.value,
+          to_contract_revision_id: form.elements.to_contract_revision_id.value,
+          condition
+        });
+        await loadModels();
+        toast('交付边已建立。');
+      }
+    } catch (error) {
+      if (submit) submit.disabled = false;
+      toast(error.message, true);
+    }
+  }
+
+  async function handleModelClick(event) {
+    const button = event.target.closest('[data-action="verify-delivery-edge"]');
+    if (!button) return;
+    try {
+      await apiPost(`/delivery-edges/${encodeURIComponent(button.dataset.edge)}/verify`);
+      await loadModels();
+      toast('交付边已核验。');
     } catch (error) {
       toast(error.message, true);
     }
@@ -1968,6 +2161,24 @@
   });
   $('port-detail').addEventListener('submit', handleInterfaceSubmit);
   $('port-detail').addEventListener('click', handleInterfaceClick);
+
+  document.getElementById('contract-list').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-contract]');
+    if (button) showContract(button.dataset.contract);
+  });
+  $('new-contract').addEventListener('click', () => {
+    if ($('new-contract-form').innerHTML.trim()) {
+      $('new-contract-form').innerHTML = '';
+    } else {
+      showNewContractForm();
+    }
+  });
+  $('new-contract-form').addEventListener('submit', handleModelSubmit);
+  $('new-contract-form').addEventListener('click', (event) => {
+    if (event.target.closest('[data-cancel-contract]')) $('new-contract-form').innerHTML = '';
+  });
+  $('contract-detail').addEventListener('submit', handleModelSubmit);
+  $('contract-detail').addEventListener('click', handleModelClick);
 
   $('new-drawing').addEventListener('click', () => {
     if ($('new-drawing-form').innerHTML.trim()) {

@@ -3376,6 +3376,41 @@ def create_v2_app(
             "current_revision_id": contract.current_revision_id,
         }
 
+    @app.get("/v1/model-contracts")
+    def list_model_contracts(
+        project_id: str | None = None, session: Session = Depends(_db)
+    ):
+        statement = select(m.ModelContract)
+        if project_id is not None:
+            statement = statement.join(
+                m.Object, m.Object.id == m.ModelContract.owner_object_id
+            ).where(m.Object.project_id == project_id)
+        contracts = session.scalars(
+            statement.order_by(m.ModelContract.name)
+        ).all()
+        owner_ids = {contract.owner_object_id for contract in contracts}
+        owners = {
+            obj.id: obj
+            for obj in session.scalars(
+                select(m.Object).where(m.Object.id.in_(list(owner_ids)))
+            ).all()
+        } if owner_ids else {}
+        items = []
+        for contract in contracts:
+            current = (
+                session.get(m.ModelContractRevision, contract.current_revision_id)
+                if contract.current_revision_id
+                else None
+            )
+            owner = owners.get(contract.owner_object_id)
+            items.append(
+                {
+                    **_contract_payload(contract, current),
+                    "owner_object_name": owner.name if owner else None,
+                }
+            )
+        return {"items": items}
+
     @app.get("/v1/model-contracts/{contract_id}")
     def get_model_contract(contract_id: str, session: Session = Depends(_db)):
         contract = session.get(m.ModelContract, contract_id)
@@ -3395,6 +3430,82 @@ def create_v2_app(
             "contract": _contract_payload(contract, current),
             "revisions": [_contract_revision_payload(item) for item in revisions],
         }
+
+    @app.get("/v1/delivery-edges")
+    def list_delivery_edges(
+        project_id: str | None = None, session: Session = Depends(_db)
+    ):
+        edges = session.scalars(
+            select(m.DeliveryEdge).order_by(m.DeliveryEdge.id)
+        ).all()
+        revision_ids = {
+            revision_id
+            for edge in edges
+            for revision_id in (
+                edge.from_contract_revision_id,
+                edge.to_contract_revision_id,
+            )
+        }
+        revisions = {
+            revision.id: revision
+            for revision in session.scalars(
+                select(m.ModelContractRevision).where(
+                    m.ModelContractRevision.id.in_(list(revision_ids))
+                )
+            ).all()
+        } if revision_ids else {}
+        contract_ids = {revision.contract_id for revision in revisions.values()}
+        contracts = {
+            contract.id: contract
+            for contract in session.scalars(
+                select(m.ModelContract).where(
+                    m.ModelContract.id.in_(list(contract_ids))
+                )
+            ).all()
+        } if contract_ids else {}
+        object_ids = {
+            contract.owner_object_id for contract in contracts.values()
+        }
+        objects = {
+            obj.id: obj
+            for obj in session.scalars(
+                select(m.Object).where(m.Object.id.in_(list(object_ids)))
+            ).all()
+        } if object_ids else {}
+
+        def contract_ref(revision_id: str) -> dict[str, Any] | None:
+            revision = revisions.get(revision_id)
+            if revision is None:
+                return None
+            contract = contracts.get(revision.contract_id)
+            obj = objects.get(contract.owner_object_id) if contract else None
+            return {
+                "contract_id": contract.id if contract else None,
+                "contract_name": contract.name if contract else None,
+                "object_id": obj.id if obj else None,
+                "object_name": obj.name if obj else None,
+                "project_id": obj.project_id if obj else None,
+                "revision_id": revision.id,
+                "revision_no": revision.revision_no,
+                "status": revision.status,
+            }
+
+        items = []
+        for edge in edges:
+            source = contract_ref(edge.from_contract_revision_id)
+            target = contract_ref(edge.to_contract_revision_id)
+            if project_id is not None and (
+                source is None or source["project_id"] != project_id
+            ):
+                continue
+            items.append(
+                {
+                    **_delivery_edge_payload(edge),
+                    "from": source,
+                    "to": target,
+                }
+            )
+        return {"items": items}
 
     @app.post("/v1/delivery-edges", status_code=201)
     def create_delivery_edge(

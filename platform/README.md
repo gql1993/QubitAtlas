@@ -72,7 +72,7 @@ python -m uvicorn app.v2.main:app --host 127.0.0.1 --port 8766
 
 浏览器打开 `http://127.0.0.1:8766/ui/` 使用 V0.2 工作台：
 
-- 对象新增与追溯、对象定义模板、端口与跨对象连接、图纸台账、设计交付台账、仿真运行、基准复算、测次、参数字典与裁决、需求与 BOM 主数据、变更影响、作业队列；
+- 对象新增与追溯、对象定义模板、端口与跨对象连接、模型合同与交付链、图纸台账、设计交付台账、仿真运行、基准复算、测次、参数字典与裁决、需求与 BOM 主数据、变更影响、作业队列；
 - 新增图纸、上传初始源文件、创建变更单、上传变更回传、四项核验；
 - 创建并冻结输入基线、创建发布记录、上传外部 CAD PDF、发布；
 - 刷新页面后按当前修订恢复发布记录和状态；
@@ -81,7 +81,7 @@ python -m uvicorn app.v2.main:app --host 127.0.0.1 --port 8766
 
 `seed_v2_demo.py` 可重复执行：数据库已有工程对象时会跳过导入。
 
-当前完整测试集为 **92 项通过**：原有 14 项 MVP 测试、5 项黄金案例/影响结构测试、4 项迁移与审计不可变测试、65 项 `/v1` API/UI/解析/差异/DRC/CAD/主数据测试、3 项内容寻址存储测试、1 项 PostgreSQL DDL 编译测试。现有 `data/platform.sqlite3` 的迁移副本已验证：22 个对象、22 个对象修订、12 个端口、6 条连接、6 个模型合同、5 条交付边、4 张图纸、2 个候选修订、2 个文件均进入目标表；16 张旧表仍以 `legacy_*` 保留。`0003` 校验通过后，删除 `legacy_*` 仍需单独审批，不在自动迁移中执行。
+当前完整测试集为 **93 项通过**：原有 14 项 MVP 测试、5 项黄金案例/影响结构测试、4 项迁移与审计不可变测试、66 项 `/v1` API/UI/解析/差异/DRC/CAD/主数据测试、3 项内容寻址存储测试、1 项 PostgreSQL DDL 编译测试。现有 `data/platform.sqlite3` 的迁移副本已验证：22 个对象、22 个对象修订、12 个端口、6 条连接、6 个模型合同、5 条交付边、4 张图纸、2 个候选修订、2 个文件均进入目标表；16 张旧表仍以 `legacy_*` 保留。`0003` 校验通过后，删除 `legacy_*` 仍需单独审批，不在自动迁移中执行。
 
 `/v1` API 当前端点：
 
@@ -118,10 +118,12 @@ python -m uvicorn app.v2.main:app --host 127.0.0.1 --port 8766
 | `POST` | `/v1/internal-transfers` | 建立模块内部传递 |
 | `POST` | `/v1/internal-transfers/{id}/verify` | 核验内部传递 |
 | `POST` | `/v1/model-contracts` | 新增模型合同与候选修订 |
+| `GET` | `/v1/model-contracts` | 按项目查询模型合同（含归属对象名与当前修订） |
 | `GET` | `/v1/model-contracts/{id}` | 合同详情与修订历史 |
 | `POST` | `/v1/model-contracts/{id}/revisions` | 新增合同候选修订 |
 | `POST` | `/v1/model-contract-revisions/{id}/review` | 核验合同修订，旧交付边自动标记过期 |
 | `POST` | `/v1/delivery-edges` | 建立模型交付边 |
+| `GET` | `/v1/delivery-edges` | 按项目查询交付边（含合同/对象名称解析） |
 | `POST` | `/v1/delivery-edges/{id}/verify` | 核验交付边 |
 | `GET` | `/v1/design-deliveries` | 设计交付台账 |
 | `POST` | `/v1/design-deliveries` | 新建设计交付 |
@@ -249,7 +251,7 @@ python scripts/upload_100mb_check.py
 python scripts/e2e_ui_smoke.py
 ```
 
-`e2e_ui_smoke.py` 使用 Playwright 驱动本机 Chrome：打开 `/ui/`、验证对象追溯与对象新增、创建并核验跨对象端口与连接、通过页面新增图纸、上传初始源文件、四项核验、创建变更单、回传变更文件、再次核验、创建并冻结基线、上传 PDF 并发布，刷新页面验证发布记录可恢复，在交付页创建芯片设计交付、上传 DXF、解析文件并完成六项核验，在仿真页运行 scqubits Transmon 求解，创建并批准基准算例后复算偏差，在测次页保存 `flux_phi0` 条件，在参数页创建并裁决参数字典条目，在主数据页完成需求修订、核验、分配、BOM 录入与对象定义创建，并用模板创建对象实例，最后在变更影响页创建变更单、计算影响清单并确认。
+`e2e_ui_smoke.py` 使用 Playwright 驱动本机 Chrome：打开 `/ui/`、验证对象追溯与对象新增、创建并核验跨对象端口与连接、创建模型合同并核验交付边、通过页面新增图纸、上传初始源文件、四项核验、创建变更单、回传变更文件、再次核验、创建并冻结基线、上传 PDF 并发布，刷新页面验证发布记录可恢复，在交付页创建芯片设计交付、上传 DXF、解析文件并完成六项核验，在仿真页运行 scqubits Transmon 求解，创建并批准基准算例后复算偏差，在测次页保存 `flux_phi0` 条件，在参数页创建并裁决参数字典条目，在主数据页完成需求修订、核验、分配、BOM 录入与对象定义创建，并用模板创建对象实例，最后在变更影响页创建变更单、计算影响清单并确认。
 
 CI 配置位于 [.github/workflows/ci.yml](../.github/workflows/ci.yml)：Ubuntu 上运行完整 pytest，在独立 job 中安装 Playwright Chromium 后运行浏览器 E2E，并启动 PostgreSQL 16 服务运行迁移演练。
 

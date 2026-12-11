@@ -188,6 +188,64 @@ def main() -> None:
                     "document.getElementById('port-detail').textContent.includes('verified')"
                 )
 
+                page.click('[data-view="models"]')
+                page.wait_for_selector("#new-contract")
+                page.wait_for_timeout(500)
+                page.click("#new-contract")
+                page.wait_for_selector("#create-contract-form")
+                page.fill(
+                    '#create-contract-form input[name="name"]', "E2E Q1 模型"
+                )
+                page.select_option(
+                    '#create-contract-form select[name="owner_object_id"]',
+                    "OBJ-Q1",
+                )
+                page.click('#create-contract-form button[type="submit"]')
+                page.wait_for_function(
+                    "document.getElementById('contract-detail').textContent.includes('E2E Q1 模型')"
+                )
+                page.wait_for_selector(
+                    '#contract-detail form[data-action="review-contract"]'
+                )
+                page.wait_for_timeout(300)
+                page.click(
+                    '#contract-detail form[data-action="review-contract"] button[type="submit"]'
+                )
+                page.wait_for_function(
+                    "document.getElementById('contract-detail').textContent.includes('current')"
+                )
+                page.wait_for_timeout(300)
+                edge_form = (
+                    '#contract-detail form[data-action="create-delivery-edge"]'
+                )
+                from_contract = page.locator(
+                    f'{edge_form} select[name="from_contract_revision_id"] option',
+                    has_text="JJ-A 等效参数",
+                ).get_attribute("value")
+                to_contract = page.locator(
+                    f'{edge_form} select[name="to_contract_revision_id"] option',
+                    has_text="E2E Q1 模型",
+                ).get_attribute("value")
+                page.select_option(
+                    f'{edge_form} select[name="from_contract_revision_id"]',
+                    from_contract,
+                )
+                page.select_option(
+                    f'{edge_form} select[name="to_contract_revision_id"]',
+                    to_contract,
+                )
+                page.click(f'{edge_form} button[type="submit"]')
+                edge_item = page.locator(
+                    "#contract-detail li", has_text="E2E Q1 模型"
+                )
+                edge_item.wait_for()
+                edge_item.locator(
+                    'button[data-action="verify-delivery-edge"]'
+                ).click()
+                page.wait_for_function(
+                    "document.getElementById('contract-detail').textContent.includes('verified')"
+                )
+
                 page.click('[data-view="drawings"]')
                 page.wait_for_selector("[data-drawing]")
                 page.click("#new-drawing")

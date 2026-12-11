@@ -157,6 +157,37 @@ def _create_port(client, object_id, name, direction, unit="V"):
     return body["id"], current
 
 
+def test_model_contract_and_delivery_edge_overview(tmp_path):
+    client = _client(tmp_path)
+    contracts = client.get(
+        "/v1/model-contracts", params={"project_id": "PRJ-SQ01"}
+    )
+    assert contracts.status_code == 200, contracts.text
+    items = contracts.json()["items"]
+    assert len(items) == 6
+    by_id = {item["id"]: item for item in items}
+    assert by_id["MC-JJA-IC"]["owner_object_name"] == "JJ-A 约瑟夫森结"
+    assert by_id["MC-JJA-IC"]["revision"]["outputs"]
+
+    edges = client.get(
+        "/v1/delivery-edges", params={"project_id": "PRJ-SQ01"}
+    )
+    assert edges.status_code == 200, edges.text
+    edge_items = edges.json()["items"]
+    assert len(edge_items) == 5
+    first = {item["id"]: item for item in edge_items}["DE-JJA-SQUID"]
+    assert first["from"]["contract_name"] == "JJ-A 等效参数"
+    assert first["to"]["contract_name"] == "SQUID 有效 EJ"
+    assert first["from"]["object_name"] == "JJ-A 约瑟夫森结"
+
+    assert client.get(
+        "/v1/model-contracts", params={"project_id": "PRJ-OTHER"}
+    ).json()["items"] == []
+    assert client.get(
+        "/v1/delivery-edges", params={"project_id": "PRJ-OTHER"}
+    ).json()["items"] == []
+
+
 def test_interface_overview_resolves_ports_objects_and_links(tmp_path):
     client = _client(tmp_path)
     overview = client.get(

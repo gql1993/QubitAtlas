@@ -28,6 +28,7 @@
   <nav class="tabs" aria-label="工作台视图">
     <button type="button" data-view="objects" class="active">工程对象</button>
     <button type="button" data-view="interfaces">接口</button>
+    <button type="button" data-view="models">模型交付</button>
     <button type="button" data-view="drawings">图纸</button>
     <button type="button" data-view="deliveries">设计交付</button>
     <button type="button" data-view="simulations">仿真</button>
@@ -70,6 +71,23 @@
         <section class="panel">
           <div class="panel-head"><h2>端口详情与连接</h2></div>
           <div id="port-detail" class="trace"><p class="muted">选择端口查看修订、连接与内部传递。</p></div>
+        </section>
+      </div>
+    </section>
+
+    <section id="view-models" class="view" hidden>
+      <div class="split">
+        <section class="panel">
+          <div class="panel-head">
+            <h2>模型合同</h2>
+            <div class="head-actions"><span id="contract-count" class="muted"></span><button type="button" id="new-contract" class="primary">＋ 新增</button></div>
+          </div>
+          <div id="new-contract-form"></div>
+          <div id="contract-list" class="list"></div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>合同与交付链</h2></div>
+          <div id="contract-detail" class="trace"><p class="muted">选择合同查看输入输出、修订与交付边。</p></div>
         </section>
       </div>
     </section>

@@ -260,9 +260,12 @@ Authorization: Bearer <token>
 | 方法 | 路径 | 说明 | 权限 |
 |---|---|---|---|
 | `POST` | `/model-contracts` | 新增模型合同 | architect |
+| `GET` | `/model-contracts` | 按项目查询合同（含归属对象与当前修订） | 项目成员 |
 | `POST` | `/model-contracts/{id}/revisions` | 新增合同修订 | architect |
 | `POST` | `/model-contract-revisions/{id}/review` | 核验合同修订 | reviewer |
 | `POST` | `/delivery-edges` | 建立模型交付边 | architect |
+| `GET` | `/delivery-edges` | 按项目查询交付边（含合同/对象名称解析） | 项目成员 |
+| `POST` | `/delivery-edges/{id}/verify` | 核验交付边 | reviewer |
 | `GET` | `/model-contracts/{id}` | 合同与交付链 | 项目成员 |
 | `GET` | `/delivery-chains` | 查询交付链 | 项目成员 |
 
