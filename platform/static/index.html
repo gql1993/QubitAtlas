@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>超导量子工程设计与仿真平台</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <script defer src="/static/app.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="主导航">
+      <div class="brand"><span class="brand-mark">Q</span><div><strong>超导量子工程设计<br>与仿真平台</strong><small>系统工程 · 工具编排 · 验证</small></div></div>
+      <div class="sidebar-context"><span class="eyebrow">当前工程</span><strong>QC-01 超导量子计算机</strong><small>SQ-01 单比特参考支路</small></div>
+      <nav class="nav-list">
+        <span class="nav-group">系统工程</span>
+        <button type="button" data-view="structure" class="active"><span class="nav-icon">◫</span>整机结构</button>
+        <button type="button" data-view="interfaces"><span class="nav-icon">◇</span>接口合同</button>
+        <button type="button" data-view="drawings"><span class="nav-icon">▤</span>图纸中心</button>
+        <button type="button" data-view="simulation"><span class="nav-icon">∿</span>仿真工作台</button>
+        <button type="button" data-view="measurements"><span class="nav-icon">◉</span>样品与测次</button>
+        <span class="nav-group">运行与交付</span>
+        <button type="button" data-view="integrations"><span class="nav-icon">⇄</span>工具与出图</button>
+      </nav>
+      <div class="sidebar-foot">芯片几何由专用设计工具维护。平台接收交付、管理版本并编排仿真与出图。</div>
+    </aside>
+    <div class="content-shell">
+      <header class="topbar"><div><span class="topbar-crumb">QC-01 / <span id="topbar-section">整机结构</span></span><strong>超导量子工程设计与仿真平台</strong></div><span id="server-status" class="status-chip">连接中</span></header>
+      <main id="app-main" tabindex="-1"><div class="loading"><span class="spinner"></span>正在读取工程数据…</div></main>
+    </div>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <noscript>此平台需要启用 JavaScript。</noscript>
+</body>
+</html>

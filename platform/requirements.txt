@@ -1,0 +1,14 @@
+fastapi==0.135.1
+uvicorn==0.41.0
+SQLAlchemy==2.0.52
+alembic==1.19.1
+psycopg[binary]==3.3.3
+python-multipart==0.0.22
+scqubits==4.3.1
+qutip==5.2.3
+reportlab==4.4.4
+ezdxf==1.4.5
+gdstk==0.9.62
+klayout==0.30.7
+matplotlib==3.10.8
+

@@ -1,0 +1,625 @@
+(() => {
+  'use strict';
+
+  const state = {
+    view: 'objects',
+    project: localStorage.getItem('v2.project') || 'PRJ-SQ01',
+    token: localStorage.getItem('v2.token') || '',
+    objects: [],
+    drawings: [],
+    measurements: [],
+    samples: [],
+    jobs: [],
+    selectedObject: null,
+    selectedDrawing: null,
+    selectedMeasurement: null,
+    selectedJob: null,
+    releaseIds: {}
+  };
+
+  const KINDS = [
+    ['chip_layout', '芯片版图'], ['junction_process', '结工艺图'],
+    ['test_timing', '测试时序图'], ['measurement_diagram', '测量框图'],
+    ['package', '封装与互联'], ['control', '测控链路'],
+    ['facility', '设施工程图'], ['other', '其他图纸']
+  ];
+  const kindName = (code) => (KINDS.find(([key]) => key === code) || [code, code])[1];
+  const configFor = (project) => `${project.replace(/^PRJ-/, 'CFG-')}-DESIGN`;
+
+  const $ = (id) => document.getElementById(id);
+  const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[ch]);
+
+  let toastTimer;
+  function toast(message, isError = false) {
+    const node = $('toast');
+    node.textContent = message;
+    node.classList.toggle('error', isError);
+    node.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => node.classList.remove('show'), 4200);
+  }
+
+  async function parseError(response) {
+    let detail = '';
+    try {
+      const data = await response.json();
+      detail = typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail);
+    } catch { detail = ''; }
+    return detail || `HTTP ${response.status}`;
+  }
+
+  async function request(path, options = {}) {
+    const headers = options.headers || {};
+    if (state.token) headers.Authorization = `Bearer ${state.token}`;
+    const response = await fetch(`/v1${path}`, { ...options, headers });
+    if (!response.ok) throw new Error(await parseError(response));
+    if (response.status === 204) return null;
+    return response.json();
+  }
+
+  async function api(path) {
+    return request(path);
+  }
+
+  async function apiPost(path, body) {
+    return request(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body ?? {})
+    });
+  }
+
+  async function apiUpload(path, formData) {
+    return request(path, { method: 'POST', body: formData });
+  }
+
+  async function apiDelete(path) {
+    return request(path, { method: 'DELETE' });
+  }
+
+  function setView(view) {
+    state.view = view;
+    document.querySelectorAll('.tabs button').forEach((button) => {
+      button.classList.toggle('active', button.dataset.view === view);
+    });
+    document.querySelectorAll('.view').forEach((section) => {
+      section.hidden = section.id !== `view-${view}`;
+    });
+  }
+
+  async function refresh() {
+    state.project = $('project').value.trim() || 'PRJ-SQ01';
+    state.token = $('token').value.trim();
+    localStorage.setItem('v2.project', state.project);
+    localStorage.setItem('v2.token', state.token);
+    try {
+      if (state.view === 'objects') await loadObjects();
+      if (state.view === 'drawings') await loadDrawings();
+      if (state.view === 'measurements') await loadMeasurements();
+      if (state.view === 'jobs') await loadJobs();
+    } catch (error) {
+      toast(error.message, true);
+    }
+  }
+
+  async function loadObjects() {
+    const data = await api(`/objects?project_id=${encodeURIComponent(state.project)}`);
+    state.objects = data.items || [];
+    $('object-count').textContent = `${state.objects.length} 个`;
+    $('object-list').innerHTML = state.objects.length
+      ? state.objects.map((item) => `
+        <button type="button" class="item ${state.selectedObject === item.id ? 'selected' : ''}" data-object="${esc(item.id)}">
+          <strong>${esc(item.name)}</strong>
+          <small>${esc(item.id)} · L${esc(item.level)} · ${esc(item.kind)}</small>
+        </button>`).join('')
+      : '<p class="empty">暂无对象。</p>';
+  }
+
+  async function ensureObjects() {
+    if (!state.objects.length) await loadObjects();
+    return state.objects;
+  }
+
+  async function showTrace(id) {
+    state.selectedObject = id;
+    document.querySelectorAll('[data-object]').forEach((node) => {
+      node.classList.toggle('selected', node.dataset.object === id);
+    });
+    try {
+      const trace = await api(`/objects/${encodeURIComponent(id)}/trace`);
+      const parts = [];
+      parts.push(`<div class="crumb">${trace.ancestors.map((item) => esc(item.name)).concat(esc(trace.object.name)).join(' / ')}</div>`);
+      parts.push(`<div class="row"><strong>${esc(trace.object.name)}</strong><span class="badge blue">L${esc(trace.object.level)} · ${esc(trace.object.kind)}</span></div>`);
+      parts.push(`<div class="row"><span>当前修订</span><code>${esc(trace.object.current_revision_id || '无')}</code></div>`);
+      parts.push(`<div class="row"><span>来源链</span>${trace.provenance.complete ? '<span class="badge green">完整</span>' : `<span class="badge orange">缺 ${trace.provenance.missing.length} 项</span>`}</div>`);
+
+      const section = (title, items, render) => {
+        parts.push(`<h3>${title} (${items.length})</h3>`);
+        parts.push(items.length ? `<ul>${items.map(render).join('')}</ul>` : '<p class="muted">无</p>');
+      };
+      section('子对象', trace.children || [], (item) => `<li>${esc(item.name)} <span class="muted">L${esc(item.level)}</span></li>`);
+      section('端口', trace.ports || [], (item) => `<li><code>${esc(item.id)}</code> ${esc(item.direction || '')} ${esc(item.unit || '')}</li>`);
+      section('模型合同', trace.model_contracts || [], (item) => `<li><code>${esc(item.id)}</code> · ${esc(item.calibration_status || '未标定')}</li>`);
+      section('图纸', trace.drawings || [], (item) => `<li>${esc(item.number)} · ${esc(item.title)} <span class="badge">${esc(item.status)}</span></li>`);
+      section('仿真运行', trace.simulations || [], (item) => `<li><code>${esc(item.id)}</code> · ${esc(item.solver)} ${esc(item.solver_version)} · ${esc(item.calibration_status)}</li>`);
+      section('测次', trace.measurements || [], (item) => {
+        const flux = (item.conditions || []).find((condition) => condition.name === 'flux_phi0');
+        return `<li><code>${esc(item.id)}</code> · ${esc(item.kind)} · ${esc(item.temperature_k)} K · ${item.power_dbm === null || item.power_dbm === undefined ? '功率未登记' : `${esc(item.power_dbm)} dBm`} · 磁通 ${flux ? esc(flux.value) : '未登记'} Φ0 · ${esc(item.reference_plane)}</li>`;
+      });
+      section('依赖边', trace.dependencies || [], (item) => `<li>${esc(item.source_id)} → ${esc(item.target_id)} · ${esc(item.edge_type)} · ${esc(item.status)}</li>`);
+      $('trace').innerHTML = parts.join('');
+    } catch (error) {
+      $('trace').innerHTML = `<p class="empty">${esc(error.message)}</p>`;
+      toast(error.message, true);
+    }
+  }
+
+  async function loadDrawings() {
+    const data = await api(`/drawings?project_id=${encodeURIComponent(state.project)}`);
+    state.drawings = data.items || [];
+    $('drawing-count').textContent = `${state.drawings.length} 张`;
+    $('drawing-list').innerHTML = state.drawings.length
+      ? state.drawings.map((item) => `
+        <button type="button" class="item ${state.selectedDrawing === item.id ? 'selected' : ''}" data-drawing="${esc(item.id)}">
+          <strong>${esc(item.number)} · ${esc(item.title)}</strong>
+          <small>${esc(item.kind)} · <span class="badge">${esc(item.status)}</span></small>
+        </button>`).join('')
+      : '<p class="empty">暂无图纸。</p>';
+  }
+
+  async function showNewDrawingForm() {
+    try {
+      const objects = await ensureObjects();
+      const objectOptions = objects.map((item) => (
+        `<option value="${esc(item.id)}">${esc(item.name)} · ${esc(item.id)}</option>`
+      )).join('');
+      const kindOptions = KINDS.map(([code, label]) => (
+        `<option value="${esc(code)}">${esc(label)}</option>`
+      )).join('');
+      $('new-drawing-form').innerHTML = `
+        <form class="form" id="create-drawing-form">
+          <div class="field"><label>图纸名称 *</label><input name="title" required maxlength="200" placeholder="例如：XY 输入链连接图"></div>
+          <div class="field"><label>图号</label><input name="number" maxlength="80" placeholder="留空自动生成"></div>
+          <div class="field"><label>图纸类型 *</label><select name="kind">${kindOptions}</select></div>
+          <div class="field"><label>所属对象 *</label><select name="object_id">${objectOptions || '<option value="">先建立工程对象</option>'}</select></div>
+          <div class="actions"><button type="submit" class="primary">创建图纸</button><button type="button" data-cancel-drawing>取消</button></div>
+        </form>`;
+    } catch (error) {
+      toast(error.message, true);
+    }
+  }
+
+  function reviewForm(drawing, candidate) {
+    return `
+      <form class="form" data-action="review" data-drawing="${esc(drawing.id)}" data-revision="${esc(candidate.id)}">
+        <div class="field"><label>核验结论</label><select name="decision"><option value="accept">通过</option><option value="reject">退回</option></select></div>
+        <div class="checks">
+          <label><input type="checkbox" name="source" checked> 来源与修订已核对</label>
+          <label><input type="checkbox" name="units" checked> 单位与比例已核对</label>
+          <label><input type="checkbox" name="geometry" checked> 图元、尺寸与图层已核对</label>
+          <label><input type="checkbox" name="interfaces" checked> 端口与关联接口已核对</label>
+        </div>
+        <div class="field"><label>核验说明</label><input name="note" maxlength="2000"></div>
+        <div class="actions"><button type="submit" class="primary">提交核验</button></div>
+      </form>`;
+  }
+
+  function renderWorkflow(detail, release) {
+    const drawing = detail.drawing;
+    const revisions = detail.revisions || [];
+    const current = revisions.find((item) => item.id === drawing.current_revision_id);
+    const candidate = revisions.find((item) => item.id === drawing.candidate_revision_id);
+    const activeChange = (detail.changes || []).find((item) => (
+      ['awaiting_delivery', 'candidate_review'].includes(item.status)
+    ));
+    const parts = ['<div class="workflow"><h3>操作</h3>'];
+    parts.push('<div class="notice">核验、发布动作在启用认证时需要 reviewer token。</div>');
+
+    if (!current && !candidate && !activeChange) {
+      parts.push(`
+        <form class="form" data-action="upload-initial" data-drawing="${esc(drawing.id)}">
+          <div class="field"><label>来源修订号 *</label><input name="source_revision" required maxlength="120" placeholder="例如 Rev A"></div>
+          <div class="field"><label>原生文件 *</label><input name="file" type="file" required></div>
+          <div class="field"><label>说明</label><textarea name="notes" maxlength="2000"></textarea></div>
+          <div class="actions"><button type="submit" class="primary">上传初始源文件</button></div>
+        </form>`);
+    }
+
+    if (candidate) {
+      parts.push(reviewForm(drawing, candidate));
+    }
+
+    if (activeChange && activeChange.status === 'awaiting_delivery') {
+      parts.push(`
+        <form class="form" data-action="upload-delivery" data-drawing="${esc(drawing.id)}" data-change="${esc(activeChange.id)}">
+          <div class="field"><label>回传来源修订号 *</label><input name="source_revision" required maxlength="120" placeholder="例如 Rev B"></div>
+          <div class="field"><label>原生文件 *</label><input name="file" type="file" required></div>
+          <div class="field"><label>说明</label><textarea name="notes" maxlength="2000"></textarea></div>
+          <div class="actions"><button type="submit" class="primary">上传变更回传文件</button></div>
+        </form>`);
+    }
+
+    if (current && !candidate && !activeChange) {
+      parts.push(`
+        <form class="form" data-action="create-change" data-drawing="${esc(drawing.id)}">
+          <div class="field"><label>更改范围</label><select name="scope"><option value="timing">时序</option><option value="geometry">几何/版图</option><option value="parameter">参数</option><option value="annotation">标注</option><option value="titleblock">图签/版式</option><option value="other">其他</option></select></div>
+          <div class="field"><label>原因与预期影响 *</label><textarea name="reason" required maxlength="4000"></textarea></div>
+          <div class="actions"><button type="submit">创建变更单</button></div>
+        </form>`);
+      parts.push('<h3>发布</h3>');
+      if (release) {
+        const tone = release.status === 'published' ? 'green' : 'orange';
+        parts.push(`<div class="row"><span>发布记录</span><span><code>${esc(release.id)}</code> <span class="badge ${tone}">${esc(release.status)}</span></span></div>`);
+        if (release.status === 'published') {
+          parts.push('<div class="notice">该修订已发布。</div>');
+        } else {
+          parts.push(`
+            <form class="form" data-action="upload-pdf" data-drawing="${esc(drawing.id)}" data-release="${esc(release.id)}">
+              <div class="field"><label>外部 CAD 生成的 PDF *</label><input name="file" type="file" required></div>
+              <div class="actions"><button type="submit">上传 PDF</button></div>
+            </form>
+            <button type="button" class="primary" data-action="publish-release" data-drawing="${esc(drawing.id)}" data-release="${esc(release.id)}">发布图纸</button>`);
+        }
+      } else {
+        parts.push(`
+          <div class="muted">当前修订：${esc(current.id)}</div>
+          <button type="button" class="primary" data-action="prepare-release" data-drawing="${esc(drawing.id)}" data-revision="${esc(current.id)}">创建并冻结基线，生成发布记录</button>`);
+      }
+    }
+
+    parts.push('</div>');
+    return parts.join('');
+  }
+
+  async function reloadDrawing(id) {
+    await loadDrawings();
+    await showDrawing(id);
+  }
+
+  async function handleDrawingSubmit(event) {
+    const form = event.target;
+    const action = form.dataset.action;
+    if (!action) return;
+    event.preventDefault();
+    const submit = form.querySelector('[type="submit"]');
+    if (submit) submit.disabled = true;
+    const drawingId = form.dataset.drawing;
+    try {
+      if (action === 'upload-initial' || action === 'upload-delivery') {
+        const data = new FormData(form);
+        const path = action === 'upload-initial'
+          ? `/drawings/${encodeURIComponent(drawingId)}/revisions`
+          : `/drawing-changes/${encodeURIComponent(form.dataset.change)}/deliveries`;
+        await apiUpload(path, data);
+        toast(action === 'upload-initial' ? '初始源文件已上传，等待核验。' : '变更回传已上传，等待核验。');
+      } else if (action === 'review') {
+        const checks = {};
+        ['source', 'units', 'geometry', 'interfaces'].forEach((key) => {
+          checks[key] = form.querySelector(`[name="${key}"]`).checked;
+        });
+        await apiPost(`/drawing-revisions/${encodeURIComponent(form.dataset.revision)}/review`, {
+          decision: form.elements.decision.value,
+          checks,
+          note: form.elements.note?.value || ''
+        });
+        toast('核验已提交。');
+      } else if (action === 'create-change') {
+        await apiPost('/drawing-changes', {
+          project_id: state.project,
+          drawing_id: drawingId,
+          scope: form.elements.scope.value,
+          reason: form.elements.reason.value
+        });
+        toast('变更单已创建。');
+      } else if (action === 'upload-pdf') {
+        await apiUpload(
+          `/drawing-releases/${encodeURIComponent(form.dataset.release)}/pdf`,
+          new FormData(form)
+        );
+        toast('PDF 已上传。');
+      }
+      await reloadDrawing(drawingId);
+    } catch (error) {
+      if (submit) submit.disabled = false;
+      toast(error.message, true);
+    }
+  }
+
+  async function handleDrawingClick(event) {
+    const button = event.target.closest('[data-action]');
+    if (!button || !['prepare-release', 'publish-release'].includes(button.dataset.action)) return;
+    button.disabled = true;
+    const drawingId = button.dataset.drawing;
+    try {
+      if (button.dataset.action === 'prepare-release') {
+        const revisionId = button.dataset.revision;
+        const baseline = await apiPost('/input-baselines', {
+          project_id: state.project,
+          configuration_id: configFor(state.project),
+          state: 'design',
+          items: [{
+            entity_type: 'drawing',
+            entity_id: drawingId,
+            revision_id: revisionId
+          }]
+        });
+        await apiPost(`/input-baselines/${encodeURIComponent(baseline.id)}/freeze`, {});
+        const release = await apiPost('/drawing-releases', {
+          drawing_id: drawingId,
+          source_revision_id: revisionId,
+          input_baseline_id: baseline.id
+        });
+        state.releaseIds[drawingId] = release.id;
+        toast('基线已冻结，发布记录已创建。');
+      } else {
+        await apiPost(`/drawing-releases/${encodeURIComponent(button.dataset.release)}/publish`, {});
+        toast('图纸已发布。');
+      }
+      await reloadDrawing(drawingId);
+    } catch (error) {
+      button.disabled = false;
+      toast(error.message, true);
+    }
+  }
+
+  async function handleNewDrawing(event) {
+    event.preventDefault();
+    const form = event.target;
+    const submit = form.querySelector('[type="submit"]');
+    if (submit) submit.disabled = true;
+    try {
+      const values = Object.fromEntries(new FormData(form).entries());
+      if (!values.number) delete values.number;
+      const created = await apiPost('/drawings', {
+        ...values,
+        project_id: state.project
+      });
+      $('new-drawing-form').innerHTML = '';
+      state.selectedDrawing = created.id;
+      await loadDrawings();
+      await showDrawing(created.id);
+      toast('图纸已创建。');
+    } catch (error) {
+      if (submit) submit.disabled = false;
+      toast(error.message, true);
+    }
+  }
+
+  async function showDrawing(id) {
+    state.selectedDrawing = id;
+    document.querySelectorAll('[data-drawing]').forEach((node) => {
+      node.classList.toggle('selected', node.dataset.drawing === id);
+    });
+    try {
+      const [detail, releaseData] = await Promise.all([
+        api(`/drawings/${encodeURIComponent(id)}`),
+        api(`/drawing-releases?project_id=${encodeURIComponent(state.project)}&drawing_id=${encodeURIComponent(id)}`).catch(() => ({ items: [] }))
+      ]);
+      const releases = releaseData.items || [];
+      const drawing = detail.drawing;
+      const release = releases.find((item) => (
+        item.source_revision_id === drawing.current_revision_id
+        && ['draft', 'signed', 'published'].includes(item.status)
+      )) || null;
+      if (release) state.releaseIds[id] = release.id;
+      else delete state.releaseIds[id];
+      const parts = [];
+      parts.push(`<div class="row"><strong>${esc(drawing.number)} · ${esc(drawing.title)}</strong><span class="badge blue">${esc(drawing.status)}</span></div>`);
+      parts.push(`<div class="row"><span>类型 / 对象</span><span>${esc(drawing.kind)} · ${esc(drawing.object_id)}</span></div>`);
+      parts.push(`<div class="row"><span>当前修订</span><code>${esc(drawing.current_revision_id || '无')}</code></div>`);
+      parts.push(`<div class="row"><span>候选修订</span><code>${esc(drawing.candidate_revision_id || '无')}</code></div>`);
+      parts.push(`<h3>修订 (${(detail.revisions || []).length})</h3>`);
+      parts.push((detail.revisions || []).length
+        ? `<ul>${detail.revisions.map((item) => `<li>#${esc(item.revision_no)} <code>${esc(item.id)}</code> · ${esc(item.source_revision)} · <span class="badge ${item.status === 'verified' ? 'green' : 'orange'}">${esc(item.status)}</span></li>`).join('')}</ul>`
+        : '<p class="muted">无</p>');
+      parts.push(`<h3>变更 (${(detail.changes || []).length})</h3>`);
+      parts.push((detail.changes || []).length
+        ? `<ul>${detail.changes.map((item) => `<li><code>${esc(item.id)}</code> · ${esc(item.scope)} · ${esc(item.status)}</li>`).join('')}</ul>`
+        : '<p class="muted">无</p>');
+      parts.push(renderWorkflow(detail, release));
+      $('drawing-detail').innerHTML = parts.join('');
+    } catch (error) {
+      $('drawing-detail').innerHTML = `<p class="empty">${esc(error.message)}</p>`;
+      toast(error.message, true);
+    }
+  }
+
+  async function loadMeasurements() {
+    const [samples, measurements] = await Promise.all([
+      api(`/samples?project_id=${encodeURIComponent(state.project)}`),
+      api('/measurement-runs')
+    ]);
+    state.samples = samples.items || [];
+    state.measurements = measurements.items || [];
+    const sampleById = Object.fromEntries(state.samples.map((item) => [item.id, item]));
+    $('measurement-count').textContent = `${state.measurements.length} 条`;
+    $('measurement-list').innerHTML = state.measurements.length
+      ? state.measurements.map((item) => {
+        const sample = sampleById[item.sample_id];
+        const power = item.power_dbm === null || item.power_dbm === undefined
+          ? '功率未登记'
+          : `${esc(item.power_dbm)} dBm`;
+        return `
+          <button type="button" class="item ${state.selectedMeasurement === item.id ? 'selected' : ''}" data-measurement="${esc(item.id)}">
+            <strong>${esc(item.kind)} · ${esc(item.object_id)}</strong>
+            <small>${esc(sample?.serial_number || item.sample_id)} · ${esc(item.temperature_k)} K · ${power}</small>
+          </button>`;
+      }).join('')
+      : '<p class="empty">暂无测次。</p>';
+  }
+
+  function renderMeasurement(detail) {
+    const parts = [];
+    parts.push(`<div class="row"><strong>${esc(detail.kind)} · <code>${esc(detail.id)}</code></strong><span class="badge ${detail.status === 'verified' ? 'green' : 'orange'}">${esc(detail.status)}</span></div>`);
+    parts.push(`<div class="row"><span>样品 / 对象</span><span>${esc(detail.sample_id)} · ${esc(detail.object_id)}</span></div>`);
+    parts.push(`<div class="row"><span>测量时间</span><span>${esc(new Date(detail.measured_at).toLocaleString('zh-CN', { hour12: false }))}</span></div>`);
+    parts.push(`<div class="row"><span>温度</span><span>${esc(detail.temperature_k)} K</span></div>`);
+    parts.push(`<div class="row"><span>功率</span><span>${detail.power_dbm === null || detail.power_dbm === undefined ? '未登记' : `${esc(detail.power_dbm)} dBm`}</span></div>`);
+    parts.push(`<div class="row"><span>参考面</span><span>${esc(detail.reference_plane)}</span></div>`);
+    if (detail.drawing_revision_id) {
+      parts.push(`<div class="row"><span>图纸修订</span><code>${esc(detail.drawing_revision_id)}</code></div>`);
+    }
+    if (detail.simulation_run_id) {
+      parts.push(`<div class="row"><span>仿真运行</span><code>${esc(detail.simulation_run_id)}</code></div>`);
+    }
+    parts.push(`<div class="row"><span>原始文件</span><code>${esc(detail.raw_artifact_sha)}</code></div>`);
+
+    const conditions = detail.conditions || [];
+    parts.push(`<h3>条件 (${conditions.length})</h3>`);
+    parts.push(conditions.length ? `<ul>${conditions.map((item) => `
+      <li>${esc(item.name)} = ${esc(item.value)} ${esc(item.unit || '')}
+        <button type="button" data-action="delete-condition" data-measurement="${esc(detail.id)}" data-name="${esc(item.name)}">删除</button>
+      </li>`).join('')}</ul>` : '<p class="muted">暂无附加条件。</p>');
+
+    parts.push(`
+      <form class="form" data-action="add-condition" data-measurement="${esc(detail.id)}">
+        <div class="field"><label>条件名</label><input name="name" required maxlength="120" placeholder="flux_phi0"></div>
+        <div class="field"><label>数值 *</label><input name="value" type="number" step="any" required></div>
+        <div class="field"><label>单位</label><input name="unit" maxlength="40" placeholder="Phi0"></div>
+        <div class="field"><label>来源</label><input name="source" maxlength="120"></div>
+        <div class="field"><label>备注</label><input name="note" maxlength="2000"></div>
+        <div class="actions"><button type="submit" class="primary">保存条件</button></div>
+      </form>`);
+    return parts.join('');
+  }
+
+  async function showMeasurement(id) {
+    state.selectedMeasurement = id;
+    document.querySelectorAll('[data-measurement]').forEach((node) => {
+      node.classList.toggle('selected', node.dataset.measurement === id);
+    });
+    try {
+      const detail = await api(`/measurement-runs/${encodeURIComponent(id)}`);
+      $('measurement-detail').innerHTML = renderMeasurement(detail);
+    } catch (error) {
+      $('measurement-detail').innerHTML = `<p class="empty">${esc(error.message)}</p>`;
+      toast(error.message, true);
+    }
+  }
+
+  async function handleMeasurementSubmit(event) {
+    const form = event.target;
+    if (form.dataset.action !== 'add-condition') return;
+    event.preventDefault();
+    const submit = form.querySelector('[type="submit"]');
+    if (submit) submit.disabled = true;
+    const measurementId = form.dataset.measurement;
+    try {
+      const values = Object.fromEntries(new FormData(form).entries());
+      await apiPost(`/measurement-runs/${encodeURIComponent(measurementId)}/conditions`, {
+        name: values.name,
+        value: Number(values.value),
+        unit: values.unit || null,
+        source: values.source || null,
+        note: values.note || null
+      });
+      toast('测次条件已保存。');
+      await showMeasurement(measurementId);
+    } catch (error) {
+      if (submit) submit.disabled = false;
+      toast(error.message, true);
+    }
+  }
+
+  async function handleMeasurementClick(event) {
+    const button = event.target.closest('[data-action="delete-condition"]');
+    if (!button) return;
+    const measurementId = button.dataset.measurement;
+    try {
+      await apiDelete(
+        `/measurement-runs/${encodeURIComponent(measurementId)}/conditions/${encodeURIComponent(button.dataset.name)}`
+      );
+      toast('测次条件已删除。');
+      await showMeasurement(measurementId);
+    } catch (error) {
+      toast(error.message, true);
+    }
+  }
+
+  async function loadJobs() {
+    const data = await api('/jobs');
+    state.jobs = data.items || [];
+    $('job-count').textContent = `${state.jobs.length} 个`;
+    $('job-list').innerHTML = state.jobs.length
+      ? state.jobs.map((item) => `
+        <button type="button" class="item ${state.selectedJob === item.id ? 'selected' : ''}" data-job="${esc(item.id)}">
+          <strong>${esc(item.type)} · <code>${esc(item.id)}</code></strong>
+          <small><span class="badge ${item.status === 'completed' ? 'green' : item.status === 'failed' ? 'red' : 'orange'}">${esc(item.status)}</span> ${esc(item.created_at)}</small>
+        </button>`).join('')
+      : '<p class="empty">暂无作业。</p>';
+  }
+
+  async function showJob(id) {
+    state.selectedJob = id;
+    document.querySelectorAll('[data-job]').forEach((node) => {
+      node.classList.toggle('selected', node.dataset.job === id);
+    });
+    try {
+      const job = await api(`/jobs/${encodeURIComponent(id)}`);
+      const parts = [];
+      parts.push(`<div class="row"><strong>${esc(job.type)} · <code>${esc(job.id)}</code></strong><span class="badge ${job.status === 'completed' ? 'green' : job.status === 'failed' ? 'red' : 'orange'}">${esc(job.status)}</span></div>`);
+      parts.push(`<div class="row"><span>项目 / 工具</span><span>${esc(job.project_id)} · ${esc(job.tool_id || '—')}</span></div>`);
+      parts.push(`<div class="row"><span>输入摘要</span><code>${esc(job.input_sha256 || '—')}</code></div>`);
+      parts.push(`<div class="row"><span>错误</span><span>${esc(job.error_code || '—')} ${esc(job.error_message || '')}</span></div>`);
+      parts.push(`<div class="row"><span>创建 / 开始 / 完成</span><span>${esc(job.created_at)} · ${esc(job.started_at || '—')} · ${esc(job.finished_at || '—')}</span></div>`);
+      parts.push(`<h3>参数</h3><pre>${esc(JSON.stringify(job.parameters || {}, null, 2))}</pre>`);
+      $('job-detail').innerHTML = parts.join('');
+    } catch (error) {
+      $('job-detail').innerHTML = `<p class="empty">${esc(error.message)}</p>`;
+      toast(error.message, true);
+    }
+  }
+
+  document.querySelector('.tabs').addEventListener('click', async (event) => {
+    const button = event.target.closest('[data-view]');
+    if (!button) return;
+    setView(button.dataset.view);
+    await refresh();
+  });
+
+  document.getElementById('object-list').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-object]');
+    if (button) showTrace(button.dataset.object);
+  });
+  document.getElementById('drawing-list').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-drawing]');
+    if (button) showDrawing(button.dataset.drawing);
+  });
+  document.getElementById('measurement-list').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-measurement]');
+    if (button) showMeasurement(button.dataset.measurement);
+  });
+  document.getElementById('measurement-detail').addEventListener('submit', handleMeasurementSubmit);
+  document.getElementById('measurement-detail').addEventListener('click', handleMeasurementClick);
+  document.getElementById('job-list').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-job]');
+    if (button) showJob(button.dataset.job);
+  });
+
+  $('new-drawing').addEventListener('click', () => {
+    if ($('new-drawing-form').innerHTML.trim()) {
+      $('new-drawing-form').innerHTML = '';
+    } else {
+      showNewDrawingForm();
+    }
+  });
+  $('new-drawing-form').addEventListener('submit', handleNewDrawing);
+  $('new-drawing-form').addEventListener('click', (event) => {
+    if (event.target.closest('[data-cancel-drawing]')) {
+      $('new-drawing-form').innerHTML = '';
+    }
+  });
+  $('drawing-detail').addEventListener('submit', handleDrawingSubmit);
+  $('drawing-detail').addEventListener('click', handleDrawingClick);
+
+  $('refresh').addEventListener('click', refresh);
+  $('project').addEventListener('change', refresh);
+  $('token').addEventListener('change', refresh);
+
+  $('project').value = state.project;
+  $('token').value = state.token;
+  setView('objects');
+  refresh();
+})();

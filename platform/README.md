@@ -1,0 +1,252 @@
+# 超导量子工程设计与仿真平台：研发中的系统
+
+本项目是正在开发的系统代码。当前可运行范围包括整机六级分解、端口修订与跨对象连接、图纸新建与变更、原生文件回传与核验登记、基础量子模型求解、样品与原始测次登记，以及 PDF 草案链路。芯片版图由外部专用工具维护，平台登记其交付与修订。
+
+## 启动
+
+在 Windows PowerShell 中：
+
+```powershell
+cd 'C:\Users\Huawei\Documents\ChatGPT\工程图纸\platform'
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8765
+```
+
+浏览器打开 `http://127.0.0.1:8765/`。首次启动自动生成示例结构与图纸台账，持久数据在 `platform/data/`。如果当前 Python 环境已安装依赖，可以跳过创建虚拟环境和安装步骤。
+
+把工作区的现有 Rabi DXF 和测量原理图登记为**未核验候选文件**：
+
+```powershell
+python scripts/import_workspace_examples.py
+```
+
+运行测试：
+
+```powershell
+python -m pip install -r requirements-dev.txt
+python -m pytest -q
+```
+
+## 当前可操作路径
+
+1. 在“整机结构”中逐层查看整机、分系统、模块、器件、组件、元件，可在现有对象下登记下一级草稿，并查看跨分支端口连接与模型交付。对象修订与审批仍待建设。
+2. 在“接口合同”中登记端口方向、介质、物理量、单位、参考面和适用温度，人工核验候选修订后建立跨对象连接或模块内部传递。关系固定引用端口修订；端口更新后旧关系显示版本过期。旧结构页中的参考连接尚未迁入新版合同。
+3. 在“图纸中心”新增图纸、导入原生文件；候选源修订经人工核验登记后成为当前版。修改当前版须先创建变更单，再登记专业工具回传的新修订；退回候选版时旧版仍为当前版，历史文件均可下载。文件以 SHA-256 保存，核验登记不等于正式签发。
+4. 对已导入的 DXF 下载带未核验标识的草案 PDF；任意图纸可下载版本摘要 PDF。DWG/GDS 几何正式出图尚需连接授权专业工具并审核。
+5. 在“仿真工作台”输入显式等效参数，通过 scqubits 计算固定 EJ Transmon 能谱，或通过 QuTiP 计算两能级 Rabi 动力学。结果、输入摘要和求解器版本保存在数据库；默认值是计算链演示值，不代表 SQ-01 实测或校准结果。
+6. 在“样品与测次”登记真实样品和原始测量文件，记录测量时间、温度、功率及参考面，并可关联已核验图纸修订和相同对象的仿真运行。系统保留原件，不自动推断标定参数或验收结论。
+
+## 研发边界与后续工作
+
+当前是本地开发环境，人工核验记录人由操作者填写，尚无身份认证或正式签发权限控制。新版接口连接与内部传递只登记合同字段和参数，尚无经校准的链路求解与签发。V0.2 已提供 CAD 适配器骨架和外部 PDF 回传，但真实 AutoCAD 执行仍需授权工位和参数模板；GDS 解析/层规则已接入 KLayout，DRC 规则仍不完整。图纸摘要不是几何图纸；DXF 草案没有经过比例、单位、图层、字体和尺寸工程核验。请勿用于制版或制造。
+
+## V0.2 目标模型、迁移与黄金案例
+
+`app/v2/` 是 V0.2 详细设计的目标实现，与现有 MVP 隔离，暂未接入 `app/main.py` 的 Web API：
+
+- `app/v2/models.py`：56 张目标表的 SQLAlchemy 2.0 模型，兼容 SQLite 开发库和 PostgreSQL。
+- `app/v2/impact.py`：基于有类型依赖边和字段范围的变更影响引擎。
+- `app/v2/api.py`：最小 `/v1` API，提供变更单创建、影响计算、影响查询和对象追溯。
+- `app/v2/seed.py`：把 `design/fixtures/sq01-golden-cases.json` 装入目标库。
+- `migrations/0001_target_schema`：把现有 MVP 表重命名为 `legacy_*`，创建 56 张目标表；`downgrade base` 可恢复旧表。
+- `migrations/0002_backfill_legacy`：把对象、端口、连接、模型交付、图纸、候选修订、样品和测次回填到目标表。
+- `migrations/0003_verify_backfill`：校验旧数据未丢失、对象有当前修订、文件摘要存在、测次不引用未核验图纸。
+- `migrations/0004_structure_model_deliveries`：把旧模型交付文本解析为带名称、单位、物理量、定义、来源和裁决状态的合同条目。
+
+在 `platform/` 下运行迁移与测试：
+
+```powershell
+$env:PLATFORM_DATABASE_URL = "sqlite:///tmp/empty_v2.db"
+python -m alembic upgrade head
+python -m pytest -q tests/test_golden_cases.py tests/test_migrations.py tests/test_v2_api.py
+```
+
+启动目标 API（与现有 8765 的 MVP API 分开）：
+
+```powershell
+python scripts/seed_v2_demo.py
+python -m uvicorn app.v2.main:app --host 127.0.0.1 --port 8766
+```
+
+浏览器打开 `http://127.0.0.1:8766/ui/` 使用 V0.2 工作台：
+
+- 对象追溯、图纸台账、测次、作业队列；
+- 新增图纸、上传初始源文件、创建变更单、上传变更回传、四项核验；
+- 创建并冻结输入基线、创建发布记录、上传外部 CAD PDF、发布；
+- 刷新页面后按当前修订恢复发布记录和状态；
+- 测次页展示样品、测次和附加条件，可通过 `/v1/measurement-runs/{id}/conditions` 新增、更新和删除 `flux_phi0` 等条件；
+- 页面右上角可填项目 ID 和 bearer token；核验和发布在启用认证时需要 reviewer token。
+
+`seed_v2_demo.py` 可重复执行：数据库已有工程对象时会跳过导入。
+
+当前完整测试集为 **84 项通过**：原有 14 项 MVP 测试、5 项黄金案例/影响结构测试、4 项迁移与审计不可变测试、58 项 `/v1` API/UI/解析/差异/DRC/CAD 测试、3 项内容寻址存储测试。现有 `data/platform.sqlite3` 的迁移副本已验证：22 个对象、22 个对象修订、12 个端口、6 条连接、6 个模型合同、5 条交付边、4 张图纸、2 个候选修订、2 个文件均进入目标表；16 张旧表仍以 `legacy_*` 保留。`0003` 校验通过后，删除 `legacy_*` 仍需单独审批，不在自动迁移中执行。
+
+`/v1` API 当前端点：
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| `GET` | `/v1/health` | 健康检查 |
+| `GET` | `/v1/objects` | 按项目/父对象/层级查询工程对象 |
+| `POST` | `/v1/objects` | 新增对象与候选修订 |
+| `GET` | `/v1/objects/{object_id}` | 对象详情、当前修订与子对象 |
+| `POST` | `/v1/objects/{object_id}/revisions` | 新增对象候选修订 |
+| `POST` | `/v1/object-revisions/{revision_id}/review` | 核验对象修订 |
+| `GET` | `/v1/objects/{object_id}/trace` | 对象追溯：祖先、子对象、端口、合同、图纸、运行、测次、依赖与来源链完整性 |
+| `GET` | `/v1/ports` | 端口列表 |
+| `POST` | `/v1/ports` | 新增端口与候选合同 |
+| `GET` | `/v1/ports/{port_id}` | 端口详情与修订历史 |
+| `POST` | `/v1/ports/{port_id}/revisions` | 新增端口候选修订 |
+| `POST` | `/v1/port-revisions/{revision_id}/review` | 核验端口修订，旧连接自动标记过期 |
+| `POST` | `/v1/connections` | 建立跨对象连接 |
+| `POST` | `/v1/connections/{id}/verify` | 核验连接 |
+| `POST` | `/v1/internal-transfers` | 建立模块内部传递 |
+| `POST` | `/v1/internal-transfers/{id}/verify` | 核验内部传递 |
+| `POST` | `/v1/model-contracts` | 新增模型合同与候选修订 |
+| `GET` | `/v1/model-contracts/{id}` | 合同详情与修订历史 |
+| `POST` | `/v1/model-contracts/{id}/revisions` | 新增合同候选修订 |
+| `POST` | `/v1/model-contract-revisions/{id}/review` | 核验合同修订，旧交付边自动标记过期 |
+| `POST` | `/v1/delivery-edges` | 建立模型交付边 |
+| `POST` | `/v1/delivery-edges/{id}/verify` | 核验交付边 |
+| `GET` | `/v1/design-deliveries` | 设计交付台账 |
+| `POST` | `/v1/design-deliveries` | 新建设计交付 |
+| `GET` | `/v1/design-deliveries/{id}` | 交付详情、修订与文件 |
+| `POST` | `/v1/design-deliveries/{id}/revisions` | 上传交付文件包（multipart，多文件） |
+| `POST` | `/v1/design-delivery-revisions/{id}/validate` | 来源/单位/层表/TOPCELL/端口/差异六项核验 |
+| `GET` | `/v1/design-delivery-revisions/{id}/inspection` | 解析 DXF/GDS：单位、图层、TOPCELL、范围；DWG 明确标记不支持 |
+| `POST` | `/v1/design-delivery-revisions/{id}/auto-check` | 基于文件解析生成 source/units/layers/topcell 自动检查建议 |
+| `GET` | `/v1/design-delivery-revisions/{id}/layer-check` | 对比声明层表与 GDS 实际层号/数据类型 |
+| `GET` | `/v1/design-delivery-revisions/{id}/port-check` | 对比声明端口与 GDS label/图形，含位置、side 和 direction_map |
+| `GET` | `/v1/design-delivery-revisions/{id}/port-shapes` | 提取指定 GDS 端口层的 bbox、中心点、面积、side 和法向 |
+| `POST` | `/v1/design-delivery-revisions/{id}/drc-check` | KLayout：width/space/area/enclosure/via 数量与阵列/孔宽与孔间距/antenna 代理/窗口 density |
+| `GET` | `/v1/design-deliveries/{id}/diff` | 对比两个交付修订的文件和几何元数据差异 |
+| `GET` | `/v1/artifacts/{sha256}/download` | 按 SHA-256 下载原始文件 |
+| `GET` | `/v1/tools` | 工具能力清单 |
+| `POST` | `/v1/tools` | 注册工具 |
+| `GET` | `/v1/tools/{id}` | 工具详情 |
+| `GET` | `/v1/cad/adapter` | CAD 适配器可用性、可执行文件、参数和格式 |
+| `POST` | `/v1/jobs/{id}/execute-cad` | 执行已配置 CAD 适配器；未配置时作业阻塞，不伪造 PDF |
+| `POST` | `/v1/jobs` | 创建持久作业（幂等键） |
+| `GET` | `/v1/jobs` | 作业列表 |
+| `GET` | `/v1/jobs/{id}` | 作业状态与错误 |
+| `POST` | `/v1/jobs/{id}/claim` | worker 领取作业 |
+| `POST` | `/v1/jobs/{id}/heartbeat` | 运行心跳 |
+| `POST` | `/v1/jobs/{id}/complete` | 完成作业 |
+| `POST` | `/v1/jobs/{id}/fail` | 作业失败 |
+| `POST` | `/v1/jobs/{id}/block` | 工具不可用/输入缺失，标记阻塞 |
+| `POST` | `/v1/jobs/{id}/cancel` | 取消作业 |
+| `POST` | `/v1/jobs/recover-stale` | 把心跳超时的 running 作业标记为失败 |
+| `POST` | `/v1/jobs/{id}/retry` | 重试失败/阻塞作业，生成新作业记录 |
+| `POST` | `/v1/jobs/{id}/execute-simulation` | worker 执行仿真作业并登记运行 |
+| `POST` | `/v1/simulation-runs` | 运行 scqubits/QuTiP；`mode=job` 时返回 202 作业 |
+| `GET` | `/v1/simulation-runs` | 仿真运行列表 |
+| `GET` | `/v1/simulation-runs/{id}` | 仿真运行详情 |
+| `POST` | `/v1/benchmark-cases` | 创建基准算例 |
+| `GET` | `/v1/benchmark-cases` | 基准算例列表 |
+| `GET` | `/v1/benchmark-cases/{id}` | 基准算例详情 |
+| `POST` | `/v1/benchmark-cases/{id}/approve` | 批准基准算例 |
+| `POST` | `/v1/benchmark-cases/{id}/run` | 复算并计算相对偏差 |
+| `POST` | `/v1/parameters` | 新增参数字典条目 |
+| `GET` | `/v1/parameters` | 参数列表 |
+| `GET` | `/v1/parameters/{id}` | 参数详情 |
+| `POST` | `/v1/parameters/{id}/adjudicate` | 参数量纲/定义裁决 |
+| `POST` | `/v1/samples` | 登记样品 |
+| `GET` | `/v1/samples` | 样品列表 |
+| `POST` | `/v1/measurement-runs` | 导入测次与原始文件（multipart） |
+| `GET` | `/v1/measurement-runs` | 测次列表 |
+| `GET` | `/v1/measurement-runs/{id}` | 测次详情 |
+| `POST` | `/v1/measurement-runs/{id}/fits` | 新增拟合结果 |
+| `POST` | `/v1/fit-results/{id}/review` | 核验拟合结果 |
+| `POST` | `/v1/calibration-records` | 登记标定记录 |
+| `POST` | `/v1/calibration-records/{id}/approve` | 批准标定记录 |
+| `GET` | `/v1/measurement-runs/{id}/conditions` | 查询测次附加条件 |
+| `POST` | `/v1/measurement-runs/{id}/conditions` | 新增或更新测次条件（如 `flux_phi0`） |
+| `DELETE` | `/v1/measurement-runs/{id}/conditions/{name}` | 删除测次条件 |
+| `GET` | `/v1/measurement-runs/{id}/comparison` | 条件匹配与预测—实测对照 |
+| `POST` | `/v1/measurement-runs/{id}/comparison` | 应用温度/功率/磁通偏移和参考面映射后再对照 |
+| `GET` | `/v1/drawings` | 图纸台账 |
+| `POST` | `/v1/drawings` | 新增图纸 |
+| `GET` | `/v1/drawings/{drawing_id}` | 图纸详情、修订与变更 |
+| `POST` | `/v1/drawings/{drawing_id}/revisions` | 上传初始源文件（multipart） |
+| `POST` | `/v1/drawing-changes` | 创建图纸变更单 |
+| `POST` | `/v1/drawing-changes/{change_id}/deliveries` | 上传变更回传文件（multipart） |
+| `POST` | `/v1/drawing-revisions/{revision_id}/review` | 来源/单位/几何/接口四项核验 |
+| `POST` | `/v1/input-baselines` | 创建输入基线草稿 |
+| `POST` | `/v1/input-baselines/{id}/freeze` | 冻结输入基线 |
+| `GET` | `/v1/input-baselines/{id}` | 查询基线及条目 |
+| `POST` | `/v1/drawing-releases` | 创建 PDF 发布记录 |
+| `GET` | `/v1/drawing-releases` | 按项目/图纸查询发布记录，页面刷新后可恢复 |
+| `POST` | `/v1/drawing-releases/{id}/pdf` | 上传外部 CAD 生成的 PDF（multipart） |
+| `POST` | `/v1/drawing-releases/{id}/cad-jobs` | 为发布记录创建 CAD 作业 |
+| `POST` | `/v1/jobs/{id}/complete-cad` | CAD worker 回传 PDF 并完成作业 |
+| `POST` | `/v1/drawing-releases/{id}/publish` | 签认并发布；发布前强制检查来源链 |
+| `GET` | `/v1/drawing-releases/{id}` | 查询发布记录 |
+| `GET` | `/v1/provenance/{entity_type}/{entity_id}` | 查询来源链及完整性 |
+| `POST` | `/v1/change-requests` | 创建通用变更单 |
+| `GET` | `/v1/change-requests/{id}` | 查询变更单 |
+| `POST` | `/v1/change-requests/{id}/impact` | 计算影响 |
+| `GET` | `/v1/impact-assessments/{id}` | 查询影响清单 |
+| `POST` | `/v1/impact-assessments/{id}/confirm` | 确认影响清单并写审计事件 |
+
+文件按 SHA-256 保存到 `data/`（可用 `PLATFORM_V2_DATA_DIR` 覆盖）。发布 PDF 由外部 CAD 工具生成后上传，平台不伪造几何出图。
+
+CAD 执行适配器通过环境变量配置：
+
+```powershell
+$env:PLATFORM_CAD_EXECUTABLE = "C:\Program Files\Autodesk\AutoCAD 2026\accoreconsole.exe"
+$env:PLATFORM_CAD_ARGS_JSON = '["/i","{source}","/s","C:\cad\plot.scr"]'
+$env:PLATFORM_CAD_TIMEOUT_SECONDS = "600"
+```
+
+适配器直接构造参数向量执行，不经过 shell；执行成功且生成非空 PDF 才会完成作业，失败则记录 `CAD_EXECUTION_FAILED`。未配置可执行文件或参数时作业标记 `CAD_ADAPTER_UNAVAILABLE`，仍可使用 `complete-cad` 手工上传。
+
+### 认证、RBAC 与审计
+
+首版使用 bearer token + 角色门禁；生产可替换为单位 AD/LDAP/SSO 的组映射。
+
+```powershell
+$env:PLATFORM_V2_AUTH_REQUIRED = "1"
+$env:PLATFORM_V2_TOKENS = '{"reviewer-token":{"principal_id":"USR-REVIEWER","roles":["reviewer"]},"admin-token":{"principal_id":"USR-SYSTEM","roles":["admin"]}}'
+```
+
+- 未带 token 访问受保护动作返回 `401`；
+- 角色不足返回 `403`；
+- 核验、影响确认、参数裁决、基准批准、标定批准、发布必须具有 `reviewer` 角色；
+- 工具注册必须具有 `admin` 角色；
+- 认证动作使用 token 对应的 principal 写入 `created_by` / `reviewer` / `approved_by` / `confirmed_by` 和审计事件。
+- `audit_events` 由数据库触发器保护为 append-only，更新和删除会直接失败（迁移 `0007_audit_immutable`）。
+
+本地负载冒烟脚本：
+
+```powershell
+python scripts/load_test_v2.py
+```
+
+在 SQLite 开发库上构造 500 个对象、2,000 条依赖边、200 张图纸，测量对象/图纸/追溯查询和 10 并发读取的 P50/P95。当前参考结果：单请求 P95 约 15–17 ms，10 并发 P95 约 364 ms。该结果只代表开发机 SQLite，不替代内网 PostgreSQL 验收。
+
+独立 worker 骨架与 100 MiB 上传检查：
+
+```powershell
+python scripts/worker_v2.py --once
+python scripts/upload_100mb_check.py
+python scripts/e2e_ui_smoke.py
+```
+
+`e2e_ui_smoke.py` 使用 Playwright 驱动本机 Chrome：打开 `/ui/`、验证对象追溯、通过页面新增图纸、上传初始源文件、四项核验、创建变更单、回传变更文件、再次核验、创建并冻结基线、上传 PDF 并发布，最后刷新页面验证发布记录可恢复，并在测次页保存 `flux_phi0` 条件。
+
+CI 配置位于 [.github/workflows/ci.yml](../.github/workflows/ci.yml)：Ubuntu 上运行完整 pytest，在独立 job 中安装 Playwright Chromium 后运行浏览器 E2E，并启动 PostgreSQL 16 服务运行迁移演练。
+
+PostgreSQL 迁移演练（要求空数据库）：
+
+```powershell
+$env:PLATFORM_POSTGRES_URL = "postgresql+psycopg://postgres:postgres@localhost:5432/postgres"
+python scripts/postgres_rehearsal.py
+```
+
+脚本执行 Alembic 0001→0007，检查表数量、参考数据、审计 append-only 触发器，并输出 JSON 报告。
+
+worker 轮询 queued 作业：仿真作业调用内置执行端点；CAD 作业在未配置许可适配器时明确标记阻塞，不伪造 PDF。100 MiB 脚本以 1 MiB 分块流式写入并按 SHA-256 回读校验。
+
+下一阶段以[指标要求](../超导量子工程设计与仿真平台-指标要求.md)和[系统架构设计](../超导量子工程设计与仿真平台-系统架构设计.md)为验收基础，优先补足真实 SQ-01 交付核验、测次格式解析与模型校准、接口合同、影响分析和正式签认发布。
+

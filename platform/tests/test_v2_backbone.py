@@ -1,0 +1,330 @@
+"""Tests for the V0.2 engineering backbone: objects, ports and contracts."""
+
+from __future__ import annotations
+
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import sessionmaker
+
+from app.v2.api import create_v2_app
+from app.v2.models import Base, Connection, DeliveryEdge, ObjectRevision
+from app.v2.seed import seed_golden_cases
+
+
+def _client(tmp_path):
+    db_path = tmp_path / "backbone.db"
+    engine = create_engine(
+        f"sqlite:///{db_path.as_posix()}", connect_args={"check_same_thread": False}
+    )
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(engine, expire_on_commit=False)
+    with factory() as session:
+        seed_golden_cases(session)
+    engine.dispose()
+    app = create_v2_app(
+        database_url=f"sqlite:///{db_path.as_posix()}",
+        auto_create=False,
+        data_dir=tmp_path / "data",
+    )
+    return TestClient(app)
+
+
+def _accept(client, revision_id):
+    response = client.post(
+        f"/v1/object-revisions/{revision_id}/review",
+        json={"decision": "accept", "note": "object checked"},
+    )
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def _accept_port(client, revision_id):
+    response = client.post(
+        f"/v1/port-revisions/{revision_id}/review",
+        json={"decision": "accept", "note": "port checked"},
+    )
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def _accept_contract(client, revision_id):
+    response = client.post(
+        f"/v1/model-contract-revisions/{revision_id}/review",
+        json={"decision": "accept", "note": "contract checked"},
+    )
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def test_object_create_revision_and_review(tmp_path):
+    client = _client(tmp_path)
+
+    created = client.post(
+        "/v1/objects",
+        json={
+            "id": "OBJ-API-JJ-C",
+            "project_id": "PRJ-SQ01",
+            "parent_id": "OBJ-SQUID",
+            "kind": "元件",
+            "name": "API 测试结 C",
+            "configuration_id": "CFG-SQ01-DESIGN",
+        },
+    )
+    assert created.status_code == 201, created.text
+    body = created.json()
+    assert body["object"]["level"] == 5
+    assert body["revision"]["status"] == "candidate"
+    object_id = body["object"]["id"]
+    first_revision_id = body["revision"]["id"]
+
+    accepted = _accept(client, first_revision_id)
+    assert accepted["revision_status"] == "current"
+    assert accepted["object_status"] == "active"
+
+    second = client.post(
+        f"/v1/objects/{object_id}/revisions",
+        json={"name": "API 测试结 C v2", "summary": "修订", "attributes": {"Ic_A": 1e-5}},
+    )
+    assert second.status_code == 201, second.text
+    second_revision_id = second.json()["id"]
+    assert second.json()["revision_no"] == 2
+
+    accepted_second = _accept(client, second_revision_id)
+    assert accepted_second["revision_status"] == "current"
+
+    detail = client.get(f"/v1/objects/{object_id}")
+    assert detail.status_code == 200
+    assert detail.json()["object"]["current_revision_id"] == second_revision_id
+
+    with client.app.state.sessions() as session:
+        revisions = session.scalars(
+            select(ObjectRevision)
+            .where(ObjectRevision.object_id == object_id)
+            .order_by(ObjectRevision.revision_no)
+        ).all()
+        assert [item.status for item in revisions] == ["superseded", "current"]
+
+    third = client.post(
+        f"/v1/objects/{object_id}/revisions",
+        json={"name": "API 测试结 C v3"},
+    )
+    rejected = client.post(
+        f"/v1/object-revisions/{third.json()['id']}/review",
+        json={"decision": "reject", "note": "不采用"},
+    )
+    assert rejected.status_code == 201
+    assert rejected.json()["revision_status"] == "rejected"
+
+    too_deep = client.post(
+        "/v1/objects",
+        json={
+            "project_id": "PRJ-SQ01",
+            "parent_id": "OBJ-JJA",
+            "kind": "元件",
+            "name": "越级对象",
+            "configuration_id": "CFG-SQ01-DESIGN",
+        },
+    )
+    assert too_deep.status_code == 422
+
+
+def _create_port(client, object_id, name, direction, unit="V"):
+    response = client.post(
+        "/v1/ports",
+        json={
+            "object_id": object_id,
+            "name": name,
+            "direction": direction,
+            "medium": "microwave",
+            "quantity": "voltage",
+            "unit": unit,
+            "reference_plane": "API test plane",
+            "temperature_min_k": 0.01,
+            "temperature_max_k": 300.0,
+            "power_min_dbm": -140.0,
+            "power_max_dbm": -80.0,
+            "frequency_min_hz": 4e9,
+            "frequency_max_hz": 8e9,
+        },
+    )
+    assert response.status_code == 201, response.text
+    body = response.json()
+    _accept_port(client, body["revision"]["id"])
+    detail = client.get(f"/v1/ports/{body['id']}")
+    assert detail.status_code == 200
+    current = detail.json()["port"]["current_revision_id"]
+    assert current
+    return body["id"], current
+
+
+def test_ports_connections_and_stale_detection(tmp_path):
+    client = _client(tmp_path)
+    wave_out_id, wave_out_rev = _create_port(client, "OBJ-WAVE", "API.WAVE.OUT", "output")
+    cin_in_id, cin_in_rev = _create_port(client, "OBJ-CRYO-IN", "API.CIN.IN", "input")
+
+    connection = client.post(
+        "/v1/connections",
+        json={
+            "from_port_revision_id": wave_out_rev,
+            "to_port_revision_id": cin_in_rev,
+            "note": "API connection",
+        },
+    )
+    assert connection.status_code == 201, connection.text
+    connection_id = connection.json()["id"]
+    assert connection.json()["status"] == "recorded"
+
+    verified = client.post(f"/v1/connections/{connection_id}/verify")
+    assert verified.status_code == 200
+    assert verified.json()["status"] == "verified"
+
+    new_revision = client.post(
+        f"/v1/ports/{wave_out_id}/revisions",
+        json={
+            "direction": "output",
+            "medium": "microwave",
+            "quantity": "voltage",
+            "unit": "V",
+            "reference_plane": "new API plane",
+        },
+    )
+    assert new_revision.status_code == 201, new_revision.text
+    _accept_port(client, new_revision.json()["id"])
+
+    with client.app.state.sessions() as session:
+        stored = session.get(Connection, connection_id)
+        assert stored is not None
+        assert stored.status == "stale"
+
+    # Cross-object connection with a different unit is rejected.
+    bad_port_id, bad_rev = _create_port(client, "OBJ-CRYO-IN", "API.CIN.BAD", "input", unit="A")
+    bad = client.post(
+        "/v1/connections",
+        json={
+            "from_port_revision_id": new_revision.json()["id"],
+            "to_port_revision_id": bad_rev,
+        },
+    )
+    assert bad.status_code == 422
+
+    # A transfer must use two ports on one object.
+    transfer = client.post(
+        "/v1/internal-transfers",
+        json={
+            "from_port_revision_id": cin_in_rev,
+            "to_port_revision_id": new_revision.json()["id"],
+            "model_kind": "attenuation_db",
+            "value": 20.0,
+        },
+    )
+    assert transfer.status_code == 422
+
+
+def test_internal_transfer_within_one_object(tmp_path):
+    client = _client(tmp_path)
+    in_id, in_rev = _create_port(client, "OBJ-WAVE", "API.WAVE.IN", "input")
+    out_id, out_rev = _create_port(client, "OBJ-WAVE", "API.WAVE.TRANS_OUT", "output")
+
+    transfer = client.post(
+        "/v1/internal-transfers",
+        json={
+            "from_port_revision_id": in_rev,
+            "to_port_revision_id": out_rev,
+            "model_kind": "attenuation_db",
+            "value": 20.0,
+            "uncertainty": 0.5,
+        },
+    )
+    assert transfer.status_code == 201, transfer.text
+    transfer_id = transfer.json()["id"]
+    assert transfer.json()["status"] == "recorded"
+    verified = client.post(f"/v1/internal-transfers/{transfer_id}/verify")
+    assert verified.status_code == 200
+    assert verified.json()["status"] == "verified"
+
+
+def _create_contract(client, object_id, name, inputs, outputs):
+    response = client.post(
+        "/v1/model-contracts",
+        json={
+            "owner_object_id": object_id,
+            "name": name,
+            "inputs": inputs,
+            "outputs": outputs,
+            "solver_method": "test",
+            "calibration_status": "uncalibrated",
+        },
+    )
+    assert response.status_code == 201, response.text
+    body = response.json()
+    _accept_contract(client, body["revision"]["id"])
+    detail = client.get(f"/v1/model-contracts/{body['id']}")
+    current = detail.json()["contract"]["current_revision_id"]
+    assert current
+    return body["id"], current
+
+
+def test_model_contracts_and_delivery_edge_staleness(tmp_path):
+    client = _client(tmp_path)
+    source_id, source_rev = _create_contract(
+        client,
+        "OBJ-JJA",
+        "API JJ contract",
+        [],
+        [{"name": "Ic", "unit": "A"}],
+    )
+    target_id, target_rev = _create_contract(
+        client,
+        "OBJ-SQUID",
+        "API SQUID contract",
+        [{"name": "Ic", "unit": "A"}],
+        [{"name": "EJ_eff", "unit": "GHz"}],
+    )
+
+    edge = client.post(
+        "/v1/delivery-edges",
+        json={
+            "from_contract_revision_id": source_rev,
+            "to_contract_revision_id": target_rev,
+            "condition": {"flux_phi0": 0.5},
+        },
+    )
+    assert edge.status_code == 201, edge.text
+    edge_id = edge.json()["id"]
+    assert edge.json()["status"] == "recorded"
+    verified = client.post(f"/v1/delivery-edges/{edge_id}/verify")
+    assert verified.status_code == 200
+    assert verified.json()["status"] == "verified"
+
+    new_revision = client.post(
+        f"/v1/model-contracts/{source_id}/revisions",
+        json={
+            "inputs": [],
+            "outputs": [{"name": "Ic", "unit": "A", "value": 1.2e-5}],
+            "solver_method": "test-v2",
+            "calibration_status": "partial",
+        },
+    )
+    assert new_revision.status_code == 201, new_revision.text
+    _accept_contract(client, new_revision.json()["id"])
+
+    with client.app.state.sessions() as session:
+        stored = session.get(DeliveryEdge, edge_id)
+        assert stored is not None
+        assert stored.status == "stale"
+
+    # A delivery edge may not reference a superseded revision.
+    bad_edge = client.post(
+        "/v1/delivery-edges",
+        json={
+            "from_contract_revision_id": source_rev,
+            "to_contract_revision_id": target_rev,
+        },
+    )
+    assert bad_edge.status_code == 422
+
+    detail = client.get(f"/v1/model-contracts/{source_id}")
+    assert detail.status_code == 200
+    assert len(detail.json()["revisions"]) == 2
+    assert detail.json()["revisions"][0]["status"] == "superseded"
+    assert detail.json()["revisions"][1]["status"] == "current"

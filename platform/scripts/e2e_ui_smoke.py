@@ -1,0 +1,214 @@
+"""Browser smoke test for the V0.2 workbench.
+
+Starts a temporary uvicorn instance, seeds the golden-case fixture, then uses
+Playwright with the installed Chrome to:
+
+1. open /ui/ and verify object/drawing/job views;
+2. click an object and read its trace;
+3. create a drawing through the UI;
+4. upload an initial source file and submit the four-check review.
+
+Run from ``platform/``:
+
+    python scripts/e2e_ui_smoke.py
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+from urllib.request import urlopen
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from app.v2.db import create_engine_for_url, create_schema, make_session_factory
+from app.v2.seed import seed_golden_cases
+
+
+PORT = 8773
+BASE = f"http://127.0.0.1:{PORT}"
+DXF = b"0\nSECTION\n2\nENTITIES\n0\nENDSEC\n0\nEOF\n"
+
+
+def wait_for_server(timeout: float = 30.0) -> None:
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            with urlopen(f"{BASE}/v1/health", timeout=1) as response:
+                if response.status == 200:
+                    return
+        except Exception:
+            time.sleep(0.3)
+    raise RuntimeError("uvicorn did not become ready")
+
+
+def main() -> None:
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        db_path = root / "e2e.db"
+        url = f"sqlite:///{db_path.as_posix()}"
+        engine = create_engine_for_url(url)
+        create_schema(engine)
+        sessions = make_session_factory(engine)
+        with sessions() as session:
+            seed_golden_cases(session)
+        engine.dispose()
+
+        env = os.environ.copy()
+        env["PLATFORM_V2_DATABASE_URL"] = url
+        env["PLATFORM_V2_DATA_DIR"] = str(root / "data")
+        server = subprocess.Popen(
+            [
+                sys.executable,
+                "-m",
+                "uvicorn",
+                "app.v2.main:app",
+                "--host",
+                "127.0.0.1",
+                "--port",
+                str(PORT),
+            ],
+            cwd=Path(__file__).resolve().parents[1],
+            env=env,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        try:
+            wait_for_server()
+            from playwright.sync_api import sync_playwright
+
+            with sync_playwright() as playwright:
+                channel = os.getenv("PLAYWRIGHT_CHANNEL", "chrome").strip()
+                launch_kwargs = {"headless": True}
+                if channel:
+                    launch_kwargs["channel"] = channel
+                browser = playwright.chromium.launch(**launch_kwargs)
+                page = browser.new_page(viewport={"width": 1440, "height": 900})
+                console_errors: list[str] = []
+                page.on(
+                    "console",
+                    lambda message: console_errors.append(message.text)
+                    if message.type == "error"
+                    else None,
+                )
+                page.goto(f"{BASE}/ui/", wait_until="networkidle")
+                page.wait_for_selector("[data-object]")
+                page.locator("[data-object]").first.click()
+                page.wait_for_selector("#trace .row")
+                trace_text = page.locator("#trace").inner_text()
+                assert "来源链" in trace_text and "当前修订" in trace_text
+
+                page.click('[data-view="drawings"]')
+                page.wait_for_selector("[data-drawing]")
+                page.click("#new-drawing")
+                page.fill('#create-drawing-form [name="title"]', "E2E 时序图")
+                page.select_option('#create-drawing-form [name="kind"]', "test_timing")
+                page.select_option('#create-drawing-form [name="object_id"]', "OBJ-WAVE")
+                page.click('#create-drawing-form button[type="submit"]')
+                page.wait_for_selector('#drawing-detail form[data-action="upload-initial"]')
+
+                source = root / "e2e_timing.dxf"
+                source.write_bytes(DXF)
+                page.set_input_files('#drawing-detail input[name="file"]', str(source))
+                page.fill('#drawing-detail input[name="source_revision"]', "E2E-A")
+                page.click('#drawing-detail form[data-action="upload-initial"] button[type="submit"]')
+                page.wait_for_selector('#drawing-detail form[data-action="review"]')
+
+                page.click('#drawing-detail form[data-action="review"] button[type="submit"]')
+                page.wait_for_selector('#drawing-detail form[data-action="create-change"]')
+
+                page.fill(
+                    '#drawing-detail form[data-action="create-change"] textarea[name="reason"]',
+                    "E2E 调整读出窗口",
+                )
+                page.click(
+                    '#drawing-detail form[data-action="create-change"] button[type="submit"]'
+                )
+                page.wait_for_selector('#drawing-detail form[data-action="upload-delivery"]')
+
+                revised = root / "e2e_timing_b.dxf"
+                revised.write_bytes(DXF + b"B\n")
+                page.set_input_files(
+                    '#drawing-detail form[data-action="upload-delivery"] input[name="file"]',
+                    str(revised),
+                )
+                page.fill(
+                    '#drawing-detail form[data-action="upload-delivery"] input[name="source_revision"]',
+                    "E2E-B",
+                )
+                page.click(
+                    '#drawing-detail form[data-action="upload-delivery"] button[type="submit"]'
+                )
+                page.wait_for_selector('#drawing-detail form[data-action="review"]')
+                page.click('#drawing-detail form[data-action="review"] button[type="submit"]')
+                page.wait_for_selector('#drawing-detail button[data-action="prepare-release"]')
+
+                page.click('#drawing-detail button[data-action="prepare-release"]')
+                page.wait_for_selector('#drawing-detail form[data-action="upload-pdf"]')
+                pdf = root / "e2e_timing.pdf"
+                pdf.write_bytes(b"%PDF-1.4 e2e review copy")
+                page.set_input_files(
+                    '#drawing-detail form[data-action="upload-pdf"] input[name="file"]',
+                    str(pdf),
+                )
+                page.click(
+                    '#drawing-detail form[data-action="upload-pdf"] button[type="submit"]'
+                )
+                page.wait_for_selector('#drawing-detail button[data-action="publish-release"]')
+                page.click('#drawing-detail button[data-action="publish-release"]')
+                page.wait_for_function(
+                    "document.getElementById('toast').textContent.includes('已发布')"
+                )
+
+                # A page reload must recover the published release from the API.
+                page.reload(wait_until="networkidle")
+                page.click('[data-view="drawings"]')
+                page.wait_for_selector("[data-drawing]")
+                page.locator('[data-drawing]', has_text="E2E 时序图").click()
+                page.wait_for_function(
+                    "document.getElementById('drawing-detail').textContent.includes('已发布')"
+                )
+
+                page.screenshot(path=str(root / "e2e.png"), full_page=True)
+                assert "当前修订" in page.locator("#drawing-detail").inner_text()
+
+                page.click('[data-view="measurements"]')
+                page.wait_for_selector("[data-measurement]")
+                page.locator("[data-measurement]").first.click()
+                page.wait_for_selector('#measurement-detail form[data-action="add-condition"]')
+                page.fill(
+                    '#measurement-detail form[data-action="add-condition"] input[name="name"]',
+                    "flux_phi0",
+                )
+                page.fill(
+                    '#measurement-detail form[data-action="add-condition"] input[name="value"]',
+                    "0.5",
+                )
+                page.fill(
+                    '#measurement-detail form[data-action="add-condition"] input[name="unit"]',
+                    "Phi0",
+                )
+                page.click(
+                    '#measurement-detail form[data-action="add-condition"] button[type="submit"]'
+                )
+                page.wait_for_function(
+                    "document.getElementById('measurement-detail').textContent.includes('flux_phi0 = 0.5')"
+                )
+                assert not console_errors, console_errors
+                browser.close()
+            print("E2E UI smoke passed")
+            print(f"screenshot: {root / 'e2e.png'} (temporary)")
+        finally:
+            server.terminate()
+            try:
+                server.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                server.kill()
+
+
+if __name__ == "__main__":
+    main()

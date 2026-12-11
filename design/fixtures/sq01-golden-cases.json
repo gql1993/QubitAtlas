@@ -1,0 +1,290 @@
+{
+  "project": {
+    "id": "PRJ-SQ01",
+    "code": "SQ01",
+    "name": "SQ-01 单比特样例工程",
+    "status": "active"
+  },
+  "configurations": [
+    {"id": "CFG-SQ01-DESIGN", "project_id": "PRJ-SQ01", "name": "SQ-01 设计态", "state": "design"},
+    {"id": "CFG-SQ01-MFG", "project_id": "PRJ-SQ01", "name": "SQ-01 制造态", "state": "manufacturing"},
+    {"id": "CFG-SQ01-TEST", "project_id": "PRJ-SQ01", "name": "SQ-01 测试态", "state": "test"}
+  ],
+  "objects": [
+    {"id": "OBJ-QC", "parent_id": null, "level": 0, "kind": "整机", "name": "超导量子计算机 QC-01"},
+    {"id": "OBJ-QPU", "parent_id": "OBJ-QC", "level": 1, "kind": "分系统", "name": "量子处理分系统 QPU"},
+    {"id": "OBJ-CRYO", "parent_id": "OBJ-QC", "level": 1, "kind": "分系统", "name": "低温与磁屏蔽"},
+    {"id": "OBJ-CONTROL", "parent_id": "OBJ-QC", "level": 1, "kind": "分系统", "name": "微波测控与读出"},
+    {"id": "OBJ-CHIP", "parent_id": "OBJ-QPU", "level": 2, "kind": "模块", "name": "SQ-01 单比特芯片"},
+    {"id": "OBJ-PACKAGE", "parent_id": "OBJ-QPU", "level": 2, "kind": "模块", "name": "封装与芯片互联"},
+    {"id": "OBJ-CRYO-IN", "parent_id": "OBJ-CRYO", "level": 2, "kind": "模块", "name": "低温输入链"},
+    {"id": "OBJ-CRYO-OUT", "parent_id": "OBJ-CRYO", "level": 2, "kind": "模块", "name": "低温读出输出链"},
+    {"id": "OBJ-WAVE", "parent_id": "OBJ-CONTROL", "level": 2, "kind": "模块", "name": "波形与频率控制"},
+    {"id": "OBJ-ACQ", "parent_id": "OBJ-CONTROL", "level": 2, "kind": "模块", "name": "采集与解调"},
+    {"id": "OBJ-Q1", "parent_id": "OBJ-CHIP", "level": 3, "kind": "器件", "name": "Q1 可调量子比特"},
+    {"id": "OBJ-R1", "parent_id": "OBJ-CHIP", "level": 3, "kind": "器件", "name": "R1 读出谐振腔"},
+    {"id": "OBJ-SQUID", "parent_id": "OBJ-Q1", "level": 4, "kind": "组件", "name": "双结 SQUID"},
+    {"id": "OBJ-JJA", "parent_id": "OBJ-SQUID", "level": 5, "kind": "元件", "name": "JJ-A 约瑟夫森结"},
+    {"id": "OBJ-JJB", "parent_id": "OBJ-SQUID", "level": 5, "kind": "元件", "name": "JJ-B 约瑟夫森结"}
+  ],
+  "requirements": [
+    {
+      "id": "REQ-SQ01-F01",
+      "title": "单比特频率",
+      "owner_object_id": "OBJ-Q1",
+      "current_revision_id": "RREV-SQ01-F01-0001",
+      "revision": {
+        "id": "RREV-SQ01-F01-0001",
+        "target_min": 4.0,
+        "target_max": 6.0,
+        "unit": "GHz",
+        "condition": {"temperature_k": 0.02, "flux_phi0": 0.5},
+        "acceptance_rule": "在约定工作点下 f01 落在目标区间"
+      }
+    }
+  ],
+  "model_contracts": [
+    {"id": "MC-JJA-IC", "owner_object_id": "OBJ-JJA", "name": "JJ-A 等效参数", "current_revision_id": "MCREV-JJA-IC-0001"},
+    {"id": "MC-SQUID-EJ", "owner_object_id": "OBJ-SQUID", "name": "SQUID 有效 EJ", "current_revision_id": "MCREV-SQUID-EJ-0001"},
+    {"id": "MC-Q1-F01", "owner_object_id": "OBJ-Q1", "name": "Q1 能谱", "current_revision_id": "MCREV-Q1-F01-0001"},
+    {"id": "MC-CHIP-IND", "owner_object_id": "OBJ-CHIP", "name": "SQ-01 芯片指标", "current_revision_id": "MCREV-CHIP-IND-0001"},
+    {"id": "MC-QPU-CAP", "owner_object_id": "OBJ-QPU", "name": "QPU 局部能力", "current_revision_id": "MCREV-QPU-CAP-0001"},
+    {"id": "MC-QC-BUDGET", "owner_object_id": "OBJ-QC", "name": "整机预算", "current_revision_id": "MCREV-QC-BUDGET-0001"}
+  ],
+  "model_contract_revisions": [
+    {"id": "MCREV-JJA-IC-0001", "contract_id": "MC-JJA-IC", "revision_no": 1, "inputs": [{"name": "geometry"}, {"name": "Ic_measured"}], "outputs": [{"name": "Ic"}, {"name": "Rn"}, {"name": "Cj"}], "status": "current", "calibration_status": "partial"},
+    {"id": "MCREV-SQUID-EJ-0001", "contract_id": "MC-SQUID-EJ", "revision_no": 1, "inputs": [{"name": "Ic"}, {"name": "flux_phi0"}], "outputs": [{"name": "EJ_eff"}], "status": "current", "calibration_status": "partial"},
+    {"id": "MCREV-Q1-F01-0001", "contract_id": "MC-Q1-F01", "revision_no": 1, "inputs": [{"name": "EJ_eff"}, {"name": "EC"}], "outputs": [{"name": "f01"}, {"name": "anharmonicity"}], "status": "current", "calibration_status": "partial"},
+    {"id": "MCREV-CHIP-IND-0001", "contract_id": "MC-CHIP-IND", "revision_no": 1, "inputs": [{"name": "f01"}], "outputs": [{"name": "indicators"}], "status": "current", "calibration_status": "uncalibrated"},
+    {"id": "MCREV-QPU-CAP-0001", "contract_id": "MC-QPU-CAP", "revision_no": 1, "inputs": [{"name": "indicators"}], "outputs": [{"name": "capability"}], "status": "current", "calibration_status": "uncalibrated"},
+    {"id": "MCREV-QC-BUDGET-0001", "contract_id": "MC-QC-BUDGET", "revision_no": 1, "inputs": [{"name": "capability"}], "outputs": [{"name": "budget"}], "status": "current", "calibration_status": "uncalibrated"}
+  ],
+  "delivery_edges": [
+    {"id": "DE-JJA-SQUID", "from_contract_revision_id": "MCREV-JJA-IC-0001", "to_contract_revision_id": "MCREV-SQUID-EJ-0001", "condition": {"flux_phi0": 0.5}, "status": "verified"},
+    {"id": "DE-SQUID-Q1", "from_contract_revision_id": "MCREV-SQUID-EJ-0001", "to_contract_revision_id": "MCREV-Q1-F01-0001", "condition": {"temperature_k": 0.02}, "status": "verified"},
+    {"id": "DE-Q1-CHIP", "from_contract_revision_id": "MCREV-Q1-F01-0001", "to_contract_revision_id": "MCREV-CHIP-IND-0001", "condition": {}, "status": "verified"},
+    {"id": "DE-CHIP-QPU", "from_contract_revision_id": "MCREV-CHIP-IND-0001", "to_contract_revision_id": "MCREV-QPU-CAP-0001", "condition": {}, "status": "verified"},
+    {"id": "DE-QPU-QC", "from_contract_revision_id": "MCREV-QPU-CAP-0001", "to_contract_revision_id": "MCREV-QC-BUDGET-0001", "condition": {}, "status": "verified"}
+  ],
+  "dependency_edges": [
+    {"id": "DEP-IC-01", "source_type": "object", "source_id": "OBJ-JJA", "source_revision": "OREV-JJA-0001", "target_type": "model_contract", "target_id": "MC-JJA-IC", "target_revision": "MCREV-JJA-IC-0001", "edge_type": "model_delivery", "field_scope": "Ic"},
+    {"id": "DEP-IC-02", "source_type": "model_contract", "source_id": "MC-JJA-IC", "source_revision": "MCREV-JJA-IC-0001", "target_type": "model_contract", "target_id": "MC-SQUID-EJ", "target_revision": "MCREV-SQUID-EJ-0001", "edge_type": "model_delivery", "field_scope": "Ic,Rn"},
+    {"id": "DEP-IC-03", "source_type": "model_contract", "source_id": "MC-SQUID-EJ", "source_revision": "MCREV-SQUID-EJ-0001", "target_type": "model_contract", "target_id": "MC-Q1-F01", "target_revision": "MCREV-Q1-F01-0001", "edge_type": "model_delivery", "field_scope": "EJ_eff"},
+    {"id": "DEP-IC-04", "source_type": "model_contract", "source_id": "MC-Q1-F01", "source_revision": "MCREV-Q1-F01-0001", "target_type": "model_contract", "target_id": "MC-CHIP-IND", "target_revision": "MCREV-CHIP-IND-0001", "edge_type": "model_delivery", "field_scope": "f01,anharmonicity"},
+    {"id": "DEP-IC-05", "source_type": "model_contract", "source_id": "MC-CHIP-IND", "source_revision": "MCREV-CHIP-IND-0001", "target_type": "model_contract", "target_id": "MC-QPU-CAP", "target_revision": "MCREV-QPU-CAP-0001", "edge_type": "model_delivery", "field_scope": "indicators"},
+    {"id": "DEP-IC-06", "source_type": "model_contract", "source_id": "MC-CHIP-IND", "source_revision": "MCREV-CHIP-IND-0001", "target_type": "requirement", "target_id": "REQ-SQ01-F01", "target_revision": "RREV-SQ01-F01-0001", "edge_type": "requirement_allocation", "field_scope": "indicator_conclusion"},
+    {"id": "DEP-IC-07", "source_type": "model_contract", "source_id": "MC-Q1-F01", "source_revision": "MCREV-Q1-F01-0001", "target_type": "measurement_run", "target_id": "MEA-SQ01-001", "target_revision": null, "edge_type": "simulation_dependency", "field_scope": "comparison"},
+    {"id": "DEP-IC-08", "source_type": "model_contract", "source_id": "MC-SQUID-EJ", "source_revision": "MCREV-SQUID-EJ-0001", "target_type": "simulation_run", "target_id": "SIM-SQUID-001", "target_revision": null, "edge_type": "simulation_dependency", "field_scope": "EJ_eff"},
+    {"id": "DEP-IC-09", "source_type": "model_contract", "source_id": "MC-Q1-F01", "source_revision": "MCREV-Q1-F01-0001", "target_type": "simulation_run", "target_id": "SIM-Q1-001", "target_revision": null, "edge_type": "simulation_dependency", "field_scope": "f01"},
+    {"id": "DEP-IC-10", "source_type": "model_contract", "source_id": "MC-JJA-IC", "source_revision": "MCREV-JJA-IC-0001", "target_type": "simulation_run", "target_id": "SIM-JJA-001", "target_revision": null, "edge_type": "simulation_dependency", "field_scope": "geometry"},
+    {"id": "DEP-IC-11", "source_type": "model_contract", "source_id": "MC-JJA-IC", "source_revision": "MCREV-JJA-IC-0001", "target_type": "measurement_run", "target_id": "MEA-JJA-001", "target_revision": null, "edge_type": "simulation_dependency", "field_scope": "comparison"},
+    {"id": "DEP-GEO-01", "source_type": "design_delivery", "source_id": "DLV-SQ01-002", "source_revision": "DREV-SQ01-002-A", "target_type": "model_contract", "target_id": "MC-JJA-IC", "target_revision": "MCREV-JJA-IC-0001", "edge_type": "model_delivery", "field_scope": "geometry"},
+    {"id": "DEP-GEO-02", "source_type": "design_delivery", "source_id": "DLV-SQ01-002", "source_revision": "DREV-SQ01-002-A", "target_type": "drawing", "target_id": "DWG-SQ01-D-002", "target_revision": "REV-SQ01-D-002-A", "edge_type": "drawing_basis", "field_scope": "geometry"},
+    {"id": "DEP-GEO-03", "source_type": "design_delivery", "source_id": "DLV-SQ01-002", "source_revision": "DREV-SQ01-002-A", "target_type": "simulation_run", "target_id": "SIM-JJA-001", "target_revision": null, "edge_type": "simulation_dependency", "field_scope": "geometry"},
+    {"id": "DEP-REQ-01", "source_type": "requirement", "source_id": "REQ-SQ01-F01", "source_revision": "RREV-SQ01-F01-0001", "target_type": "model_contract", "target_id": "MC-CHIP-IND", "target_revision": "MCREV-CHIP-IND-0001", "edge_type": "requirement_allocation", "field_scope": "target_f01"},
+    {"id": "DEP-REQ-02", "source_type": "requirement", "source_id": "REQ-SQ01-F01", "source_revision": "RREV-SQ01-F01-0001", "target_type": "drawing", "target_id": "DWG-TEST-D-002", "target_revision": "REV-TEST-D-002-A", "edge_type": "drawing_basis", "field_scope": "target_annotation"},
+    {"id": "DEP-TIME-01", "source_type": "drawing", "source_id": "DWG-TEST-D-001", "source_revision": "REV-TEST-D-001-A", "target_type": "test_recipe", "target_id": "RCP-RABI-001", "target_revision": "RCPREV-RABI-0001", "edge_type": "drawing_basis", "field_scope": "timing"},
+    {"id": "DEP-TIME-02", "source_type": "test_recipe", "source_id": "RCP-RABI-001", "source_revision": "RCPREV-RABI-0001", "target_type": "simulation_run", "target_id": "SIM-RABI-001", "target_revision": null, "edge_type": "simulation_dependency", "field_scope": "pulse_sequence"},
+    {"id": "DEP-TIME-04", "source_type": "drawing", "source_id": "DWG-TEST-D-001", "source_revision": "REV-TEST-D-001-A", "target_type": "test_recipe", "target_id": "RCP-T1-001", "target_revision": "RCPREV-T1-0001", "edge_type": "drawing_basis", "field_scope": "timing"},
+    {"id": "DEP-TIME-05", "source_type": "test_recipe", "source_id": "RCP-T1-001", "source_revision": "RCPREV-T1-0001", "target_type": "simulation_run", "target_id": "SIM-T1-001", "target_revision": null, "edge_type": "simulation_dependency", "field_scope": "sequence"}
+  ],
+  "ports": [
+    {"id": "PORT-WAVE-XY-OUT", "object_id": "OBJ-WAVE", "name": "WAVE.XY_OUT", "direction": "output", "medium": "microwave", "quantity": "voltage", "unit": "V", "reference_plane": "室温源输出面"},
+    {"id": "PORT-CIN-XY-ROOM-IN", "object_id": "OBJ-CRYO-IN", "name": "CIN.XY_ROOM_IN", "direction": "input", "medium": "microwave", "quantity": "voltage", "unit": "V", "reference_plane": "低温链室温输入面"},
+    {"id": "PORT-CIN-XY-COLD-OUT", "object_id": "OBJ-CRYO-IN", "name": "CIN.XY_COLD_OUT", "direction": "output", "medium": "microwave", "quantity": "voltage", "unit": "V", "reference_plane": "低温链冷端输出面"},
+    {"id": "PORT-PKG-XY-EXT", "object_id": "OBJ-PACKAGE", "name": "PKG.XY_EXT", "direction": "input", "medium": "microwave", "quantity": "voltage", "unit": "V", "reference_plane": "封装外部输入面"},
+    {"id": "PORT-PKG-XY-CHIP", "object_id": "OBJ-PACKAGE", "name": "PKG.XY_CHIP", "direction": "output", "medium": "microwave", "quantity": "voltage", "unit": "V", "reference_plane": "封装芯片侧输出面"},
+    {"id": "PORT-CHIP-XY-IN", "object_id": "OBJ-CHIP", "name": "CHIP.XY_IN", "direction": "input", "medium": "microwave", "quantity": "voltage", "unit": "V", "reference_plane": "芯片焊盘参考面"},
+    {"id": "PORT-CHIP-READ-OUT", "object_id": "OBJ-CHIP", "name": "CHIP.READ_OUT", "direction": "output", "medium": "microwave", "quantity": "voltage", "unit": "V", "reference_plane": "芯片读出输出面"},
+    {"id": "PORT-PKG-READ-CHIP", "object_id": "OBJ-PACKAGE", "name": "PKG.READ_CHIP", "direction": "input", "medium": "microwave", "quantity": "voltage", "unit": "V", "reference_plane": "封装芯片侧读入面"},
+    {"id": "PORT-PKG-READ-EXT", "object_id": "OBJ-PACKAGE", "name": "PKG.READ_EXT", "direction": "output", "medium": "microwave", "quantity": "voltage", "unit": "V", "reference_plane": "封装外部读出面"},
+    {"id": "PORT-COUT-READ-IN", "object_id": "OBJ-CRYO-OUT", "name": "COUT.READ_IN", "direction": "input", "medium": "microwave", "quantity": "voltage", "unit": "V", "reference_plane": "低温读出输入端"},
+    {"id": "PORT-COUT-READ-ROOM-OUT", "object_id": "OBJ-CRYO-OUT", "name": "COUT.READ_ROOM_OUT", "direction": "output", "medium": "microwave", "quantity": "voltage", "unit": "V", "reference_plane": "低温读出室温输出端"},
+    {"id": "PORT-ACQ-READ-IN", "object_id": "OBJ-ACQ", "name": "ACQ.READ_IN", "direction": "input", "medium": "microwave", "quantity": "voltage", "unit": "V", "reference_plane": "采集输入面"}
+  ],
+  "connections": [
+    {"id": "CONN-XY-01", "from_port_id": "PORT-WAVE-XY-OUT", "to_port_id": "PORT-CIN-XY-ROOM-IN"},
+    {"id": "CONN-XY-02", "from_port_id": "PORT-CIN-XY-COLD-OUT", "to_port_id": "PORT-PKG-XY-EXT"},
+    {"id": "CONN-XY-03", "from_port_id": "PORT-PKG-XY-CHIP", "to_port_id": "PORT-CHIP-XY-IN"},
+    {"id": "CONN-READ-01", "from_port_id": "PORT-CHIP-READ-OUT", "to_port_id": "PORT-PKG-READ-CHIP"},
+    {"id": "CONN-READ-02", "from_port_id": "PORT-PKG-READ-EXT", "to_port_id": "PORT-COUT-READ-IN"},
+    {"id": "CONN-READ-03", "from_port_id": "PORT-COUT-READ-ROOM-OUT", "to_port_id": "PORT-ACQ-READ-IN"}
+  ],
+  "internal_transfers": [
+    {"id": "XFER-CIN-01", "from_port_id": "PORT-CIN-XY-ROOM-IN", "to_port_id": "PORT-CIN-XY-COLD-OUT", "model_kind": "attenuation_db", "value": 60.0, "uncertainty": 1.5}
+  ],
+  "recipes": [
+    {"id": "RCP-RABI-001", "object_id": "OBJ-WAVE", "kind": "rabi", "current_revision_id": "RCPREV-RABI-0001", "drawing_revision_id": "REV-TEST-D-001-A"},
+    {"id": "RCP-T1-001", "object_id": "OBJ-WAVE", "kind": "t1", "current_revision_id": "RCPREV-T1-0001", "drawing_revision_id": "REV-TEST-D-001-A"}
+  ],
+  "test_recipe_revisions": [
+    {"id": "RCPREV-RABI-0001", "recipe_id": "RCP-RABI-001", "revision_no": 1, "content": {"steps": [{"name": "drive", "duration_ns": 200}, {"name": "readout", "duration_ns": 200}]}, "drawing_revision_id": "REV-TEST-D-001-A", "status": "current"},
+    {"id": "RCPREV-T1-0001", "recipe_id": "RCP-T1-001", "revision_no": 1, "content": {"steps": [{"name": "drive", "duration_ns": 100}, {"name": "readout", "duration_ns": 200}]}, "drawing_revision_id": "REV-TEST-D-001-A", "status": "current"}
+  ],
+  "drawings": [
+    {"id": "DWG-SQ01-D-001", "number": "SQ01-D-001", "title": "单比特结构总图", "kind": "chip_layout", "object_id": "OBJ-CHIP", "current_revision_id": "REV-SQ01-D-001-A", "status": "published"},
+    {"id": "DWG-SQ01-D-002", "number": "SQ01-D-002", "title": "JJ 工艺剖面", "kind": "junction_process", "object_id": "OBJ-JJA", "current_revision_id": "REV-SQ01-D-002-A", "status": "published"},
+    {"id": "DWG-TEST-D-001", "number": "TEST-D-001", "title": "Rabi 测试时序", "kind": "test_timing", "object_id": "OBJ-WAVE", "current_revision_id": "REV-TEST-D-001-A", "status": "published"},
+    {"id": "DWG-TEST-D-002", "number": "TEST-D-002", "title": "测量原理图", "kind": "measurement_diagram", "object_id": "OBJ-CONTROL", "current_revision_id": "REV-TEST-D-002-A", "status": "published"}
+  ],
+  "design_deliveries": [
+    {"id": "DLV-SQ01-001", "object_id": "OBJ-CHIP", "name": "SQ-01 芯片版图交付", "current_revision_id": "DREV-SQ01-001-A", "status": "verified"},
+    {"id": "DLV-SQ01-002", "object_id": "OBJ-JJA", "name": "JJ-A 工艺剖面交付", "current_revision_id": "DREV-SQ01-002-A", "status": "verified"}
+  ],
+  "simulation_runs": [
+    {"id": "SIM-JJA-001", "object_id": "OBJ-JJA", "contract_revision_id": "MCREV-JJA-IC-0001", "kind": "parameter_extraction", "solver": "internal", "solver_version": "1.0", "input_sha256": "1111111111111111111111111111111111111111111111111111111111111111", "status": "completed", "calibration_status": "uncalibrated"},
+    {"id": "SIM-SQUID-001", "object_id": "OBJ-SQUID", "contract_revision_id": "MCREV-SQUID-EJ-0001", "kind": "squid_ej", "solver": "internal", "solver_version": "1.0", "input_sha256": "2222222222222222222222222222222222222222222222222222222222222222", "status": "completed", "calibration_status": "partial"},
+    {"id": "SIM-Q1-001", "object_id": "OBJ-Q1", "contract_revision_id": "MCREV-Q1-F01-0001", "kind": "transmon", "solver": "scqubits", "solver_version": "4.3.1", "input_sha256": "3333333333333333333333333333333333333333333333333333333333333333", "status": "completed", "calibration_status": "partial"},
+    {"id": "SIM-RABI-001", "object_id": "OBJ-Q1", "contract_revision_id": "MCREV-Q1-F01-0001", "kind": "rabi", "solver": "QuTiP", "solver_version": "5.2.3", "input_sha256": "4444444444444444444444444444444444444444444444444444444444444444", "status": "completed", "calibration_status": "uncalibrated"},
+    {"id": "SIM-T1-001", "object_id": "OBJ-Q1", "contract_revision_id": "MCREV-Q1-F01-0001", "kind": "t1", "solver": "QuTiP", "solver_version": "5.2.3", "input_sha256": "5555555555555555555555555555555555555555555555555555555555555555", "status": "completed", "calibration_status": "uncalibrated"}
+  ],
+  "samples": [
+    {"id": "SMP-SQ01-A01", "project_id": "PRJ-SQ01", "object_id": "OBJ-CHIP", "serial_number": "SQ01-A01-001", "status": "active"}
+  ],
+  "measurements": [
+    {"id": "MEA-JJA-001", "sample_id": "SMP-SQ01-A01", "object_id": "OBJ-JJA", "kind": "other", "temperature_k": 0.018, "power_dbm": -112.0, "reference_plane": "JJ 测试端口", "status": "verified"},
+    {"id": "MEA-SQ01-001", "sample_id": "SMP-SQ01-A01", "object_id": "OBJ-Q1", "kind": "spectroscopy", "temperature_k": 0.018, "power_dbm": -112.0, "reference_plane": "QPU 封装输入", "simulation_run_id": "SIM-Q1-001", "status": "verified"},
+    {"id": "MEA-RABI-001", "sample_id": "SMP-SQ01-A01", "object_id": "OBJ-Q1", "kind": "rabi", "temperature_k": 0.018, "power_dbm": -112.0, "reference_plane": "QPU 封装输入", "simulation_run_id": "SIM-RABI-001", "status": "verified"}
+  ],
+  "baseline": {
+    "id": "BL-SQ01-DESIGN-001",
+    "configuration_id": "CFG-SQ01-DESIGN",
+    "state": "design",
+    "status": "frozen",
+    "items": [
+      {"entity_type": "requirement", "entity_id": "REQ-SQ01-F01", "revision_id": "RREV-SQ01-F01-0001"},
+      {"entity_type": "object", "entity_id": "OBJ-JJA", "revision_id": "OREV-JJA-0001"},
+      {"entity_type": "model_contract", "entity_id": "MC-JJA-IC", "revision_id": "MCREV-JJA-IC-0001"},
+      {"entity_type": "drawing", "entity_id": "DWG-TEST-D-001", "revision_id": "REV-TEST-D-001-A"},
+      {"entity_type": "design_delivery", "entity_id": "DLV-SQ01-002", "revision_id": "DREV-SQ01-002-A"},
+      {"entity_type": "simulation_run", "entity_id": "SIM-Q1-001", "revision_id": null}
+    ]
+  },
+  "cases": [
+    {
+      "id": "G1",
+      "name": "JJ-A 实测 Ic 更新",
+      "change": {
+        "id": "CHG-IC-001",
+        "change_type": "parameter",
+        "entity_type": "object",
+        "entity_id": "OBJ-JJA",
+        "base_revision_id": "OREV-JJA-0001",
+        "scope": "Ic",
+        "reason": "JJ-A 实测临界电流更新，用于校准 SQUID 模型",
+        "field_diff": {"Ic": {"old": 1.25e-05, "new": 1.18e-05, "unit": "A"}}
+      },
+      "direct_dependencies": ["DEP-IC-01", "DEP-IC-02", "DEP-IC-03", "DEP-IC-04", "DEP-IC-05", "DEP-IC-06", "DEP-IC-07", "DEP-IC-08", "DEP-IC-09", "DEP-IC-11"],
+      "expected": [
+        {"target_type": "model_contract", "target_id": "MC-JJA-IC", "classification": "review", "path_prefix": ["OBJ-JJA.Ic", "MC-JJA-IC"]},
+        {"target_type": "model_contract", "target_id": "MC-SQUID-EJ", "classification": "recompute", "path_prefix": ["OBJ-JJA.Ic", "MC-JJA-IC", "MC-SQUID-EJ"]},
+        {"target_type": "model_contract", "target_id": "MC-Q1-F01", "classification": "recompute", "path_prefix": ["OBJ-JJA.Ic", "MC-JJA-IC", "MC-SQUID-EJ", "MC-Q1-F01"]},
+        {"target_type": "simulation_run", "target_id": "SIM-SQUID-001", "classification": "recompute", "path_prefix": ["OBJ-JJA.Ic", "MC-JJA-IC", "MC-SQUID-EJ", "SIM-SQUID-001"]},
+        {"target_type": "simulation_run", "target_id": "SIM-Q1-001", "classification": "recompute", "path_prefix": ["OBJ-JJA.Ic", "MC-JJA-IC", "MC-SQUID-EJ", "MC-Q1-F01", "SIM-Q1-001"]},
+        {"target_type": "model_contract", "target_id": "MC-CHIP-IND", "classification": "review", "path_prefix": ["OBJ-JJA.Ic", "MC-JJA-IC", "MC-SQUID-EJ", "MC-Q1-F01", "MC-CHIP-IND"]},
+        {"target_type": "requirement", "target_id": "REQ-SQ01-F01", "classification": "review", "path_prefix": ["OBJ-JJA.Ic", "MC-JJA-IC", "MC-SQUID-EJ", "MC-Q1-F01", "MC-CHIP-IND", "REQ-SQ01-F01"]},
+        {"target_type": "measurement_run", "target_id": "MEA-SQ01-001", "classification": "review", "path_prefix": ["OBJ-JJA.Ic", "MC-JJA-IC", "MC-SQUID-EJ", "MC-Q1-F01", "MEA-SQ01-001"]},
+        {"target_type": "measurement_run", "target_id": "MEA-JJA-001", "classification": "review", "path_prefix": ["OBJ-JJA.Ic", "MC-JJA-IC", "MEA-JJA-001"]},
+        {"target_type": "drawing", "target_id": "DWG-SQ01-D-001", "classification": "valid", "path_prefix": []},
+        {"target_type": "drawing", "target_id": "DWG-SQ01-D-002", "classification": "valid", "path_prefix": []},
+        {"target_type": "drawing", "target_id": "DWG-TEST-D-002", "classification": "valid", "path_prefix": []}
+      ],
+      "forbidden": [
+        {"target_type": "drawing", "target_id": "DWG-SQ01-D-001", "classification": "recompute"},
+        {"target_type": "drawing", "target_id": "DWG-SQ01-D-002", "classification": "recompute"}
+      ]
+    },
+    {
+      "id": "G2",
+      "name": "JJ-A 外部几何修订",
+      "change": {
+        "id": "CHG-GEO-001",
+        "change_type": "design_delivery",
+        "entity_type": "design_delivery",
+        "entity_id": "DLV-SQ01-002",
+        "base_revision_id": "DREV-SQ01-002-A",
+        "scope": "geometry",
+        "reason": "JJ 结面积与引线几何修订，外部工具回传 Rev B",
+        "field_diff": {"geometry": {"old": "rev A", "new": "rev B"}}
+      },
+      "direct_dependencies": ["DEP-GEO-01", "DEP-GEO-02", "DEP-GEO-03"],
+      "expected": [
+        {"target_type": "design_delivery", "target_id": "DLV-SQ01-002", "classification": "review", "path_prefix": ["DLV-SQ01-002.geometry"]},
+        {"target_type": "model_contract", "target_id": "MC-JJA-IC", "classification": "recompute", "path_prefix": ["DLV-SQ01-002.geometry", "MC-JJA-IC"]},
+        {"target_type": "model_contract", "target_id": "MC-SQUID-EJ", "classification": "recompute", "path_prefix": ["DLV-SQ01-002.geometry", "MC-JJA-IC", "MC-SQUID-EJ"]},
+        {"target_type": "model_contract", "target_id": "MC-Q1-F01", "classification": "recompute", "path_prefix": ["DLV-SQ01-002.geometry", "MC-JJA-IC", "MC-SQUID-EJ", "MC-Q1-F01"]},
+        {"target_type": "simulation_run", "target_id": "SIM-JJA-001", "classification": "recompute", "path_prefix": ["DLV-SQ01-002.geometry", "SIM-JJA-001"]},
+        {"target_type": "simulation_run", "target_id": "SIM-SQUID-001", "classification": "recompute", "path_prefix": ["DLV-SQ01-002.geometry", "MC-JJA-IC", "MC-SQUID-EJ", "SIM-SQUID-001"]},
+        {"target_type": "simulation_run", "target_id": "SIM-Q1-001", "classification": "recompute", "path_prefix": ["DLV-SQ01-002.geometry", "MC-JJA-IC", "MC-SQUID-EJ", "MC-Q1-F01", "SIM-Q1-001"]},
+        {"target_type": "drawing", "target_id": "DWG-SQ01-D-002", "classification": "review", "path_prefix": ["DLV-SQ01-002.geometry", "DWG-SQ01-D-002"]},
+        {"target_type": "measurement_run", "target_id": "MEA-JJA-001", "classification": "review", "path_prefix": ["DLV-SQ01-002.geometry", "MC-JJA-IC", "MEA-JJA-001"]},
+        {"target_type": "requirement", "target_id": "REQ-SQ01-F01", "classification": "review", "path_prefix": ["DLV-SQ01-002.geometry", "MC-JJA-IC", "MC-SQUID-EJ", "MC-Q1-F01", "MC-CHIP-IND", "REQ-SQ01-F01"]},
+        {"target_type": "drawing", "target_id": "DWG-SQ01-D-001", "classification": "valid", "path_prefix": []}
+      ],
+      "forbidden": [
+        {"target_type": "drawing", "target_id": "DWG-SQ01-D-001", "classification": "recompute"},
+        {"target_type": "drawing", "target_id": "DWG-SQ01-D-001", "classification": "review"}
+      ]
+    },
+    {
+      "id": "G3",
+      "name": "验收目标区间调整",
+      "change": {
+        "id": "CHG-REQ-001",
+        "change_type": "requirement",
+        "entity_type": "requirement",
+        "entity_id": "REQ-SQ01-F01",
+        "base_revision_id": "RREV-SQ01-F01-0001",
+        "scope": "target_range",
+        "reason": "单比特频率验收目标调整为 4.5–6.5 GHz",
+        "field_diff": {
+          "target_min": {"old": 4.0, "new": 4.5, "unit": "GHz"},
+          "target_max": {"old": 6.0, "new": 6.5, "unit": "GHz"}
+        }
+      },
+      "direct_dependencies": ["DEP-REQ-01", "DEP-REQ-02"],
+      "expected": [
+        {"target_type": "requirement", "target_id": "REQ-SQ01-F01", "classification": "review", "path_prefix": ["REQ-SQ01-F01.target_range"]},
+        {"target_type": "model_contract", "target_id": "MC-CHIP-IND", "classification": "review", "path_prefix": ["REQ-SQ01-F01.target_range", "MC-CHIP-IND"]},
+        {"target_type": "drawing", "target_id": "DWG-TEST-D-002", "classification": "review", "path_prefix": ["REQ-SQ01-F01.target_range", "DWG-TEST-D-002"]},
+        {"target_type": "simulation_run", "target_id": "SIM-SQUID-001", "classification": "valid", "path_prefix": []},
+        {"target_type": "simulation_run", "target_id": "SIM-Q1-001", "classification": "valid", "path_prefix": []},
+        {"target_type": "drawing", "target_id": "DWG-SQ01-D-001", "classification": "valid", "path_prefix": []},
+        {"target_type": "drawing", "target_id": "DWG-TEST-D-001", "classification": "valid", "path_prefix": []}
+      ],
+      "forbidden": [
+        {"target_type": "simulation_run", "target_id": "SIM-SQUID-001", "classification": "recompute"},
+        {"target_type": "simulation_run", "target_id": "SIM-Q1-001", "classification": "recompute"}
+      ]
+    },
+    {
+      "id": "G4",
+      "name": "测试时序图修订",
+      "change": {
+        "id": "CHG-TIMING-001",
+        "change_type": "test_timing",
+        "entity_type": "drawing",
+        "entity_id": "DWG-TEST-D-001",
+        "base_revision_id": "REV-TEST-D-001-A",
+        "scope": "timing",
+        "reason": "读出窗口从 200 ns 调整为 300 ns",
+        "field_diff": {"timing": {"old": "readout_window=200ns", "new": "readout_window=300ns"}}
+      },
+      "direct_dependencies": ["DEP-TIME-01", "DEP-TIME-02", "DEP-TIME-04", "DEP-TIME-05"],
+      "expected": [
+        {"target_type": "drawing", "target_id": "DWG-TEST-D-001", "classification": "review", "path_prefix": ["DWG-TEST-D-001.timing"]},
+        {"target_type": "test_recipe", "target_id": "RCP-RABI-001", "classification": "review", "path_prefix": ["DWG-TEST-D-001.timing", "RCP-RABI-001"]},
+        {"target_type": "test_recipe", "target_id": "RCP-T1-001", "classification": "review", "path_prefix": ["DWG-TEST-D-001.timing", "RCP-T1-001"]},
+        {"target_type": "simulation_run", "target_id": "SIM-RABI-001", "classification": "recompute", "path_prefix": ["DWG-TEST-D-001.timing", "RCP-RABI-001", "SIM-RABI-001"]},
+        {"target_type": "simulation_run", "target_id": "SIM-T1-001", "classification": "review", "path_prefix": ["DWG-TEST-D-001.timing", "RCP-T1-001", "SIM-T1-001"]},
+        {"target_type": "drawing", "target_id": "DWG-SQ01-D-001", "classification": "valid", "path_prefix": []},
+        {"target_type": "model_contract", "target_id": "MC-JJA-IC", "classification": "valid", "path_prefix": []},
+        {"target_type": "design_delivery", "target_id": "DLV-SQ01-002", "classification": "valid", "path_prefix": []}
+      ],
+      "forbidden": [
+        {"target_type": "drawing", "target_id": "DWG-SQ01-D-001", "classification": "recompute"},
+        {"target_type": "model_contract", "target_id": "MC-JJA-IC", "classification": "recompute"}
+      ]
+    }
+  ]
+}

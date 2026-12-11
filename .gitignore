@@ -1,0 +1,22 @@
+# Raw engineering source material stays outside the code baseline.
+*.zip
+*.dwg
+*.dxf
+*.vsdx
+*.pdf
+
+# Local runtime data, caches and environments.
+platform/data/*
+!platform/data/.gitkeep
+platform/tmp/
+**/__pycache__/
+**/*.py[cod]
+**/.pytest_cache/
+**/.venv/
+*.log
+
+# Local editor / OS files.
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

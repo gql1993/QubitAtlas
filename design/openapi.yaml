@@ -1,0 +1,2290 @@
+openapi: 3.1.0
+info:
+  title: 超导量子工程设计与仿真平台 API
+  version: 1.0.0
+  description: |
+    首版 `/v1` 接口契约。详细语义见 `02-api.md`，数据模型见 `01-data-model.md`。
+    所有发布、连接、影响分析接口只接受精确修订 ID，不接受“最新版”。
+servers:
+  - url: https://localhost/v1
+    description: 内网部署
+  - url: http://127.0.0.1:8765/v1
+    description: 本地开发
+tags:
+  - name: objects
+  - name: interfaces
+  - name: contracts
+  - name: deliveries
+  - name: drawings
+  - name: baselines
+  - name: jobs
+  - name: simulations
+  - name: measurements
+  - name: impact
+  - name: provenance
+  - name: audit
+
+security:
+  - bearerAuth: []
+
+paths:
+  /health:
+    get:
+      tags: [audit]
+      summary: 健康检查
+      security: []
+      responses:
+        "200":
+          description: 服务可用
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    const: ok
+                  version:
+                    type: string
+
+  /objects:
+    get:
+      tags: [objects]
+      summary: 查询工程对象
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - name: parent_id
+          in: query
+          schema:
+            type: string
+        - name: level
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 5
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: 对象列表
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Object"
+                  next_cursor:
+                    type: [string, "null"]
+                  total:
+                    type: integer
+    post:
+      tags: [objects]
+      summary: 新增对象
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ObjectCreate"
+      responses:
+        "201":
+          description: 已创建
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Object"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /objects/{object_id}:
+    get:
+      tags: [objects]
+      summary: 对象详情
+      parameters:
+        - $ref: "#/components/parameters/ObjectId"
+      responses:
+        "200":
+          description: 对象与当前修订
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ObjectDetail"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /objects/{object_id}/revisions:
+    post:
+      tags: [objects]
+      summary: 新增对象修订
+      parameters:
+        - $ref: "#/components/parameters/ObjectId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ObjectRevisionCreate"
+      responses:
+        "201":
+          description: 候选修订
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ObjectRevision"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /objects/{object_id}/trace:
+    get:
+      tags: [objects]
+      summary: 对象追溯
+      parameters:
+        - $ref: "#/components/parameters/ObjectId"
+      responses:
+        "200":
+          description: 结构、端口、合同、图纸、测次与来源链状态
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Trace"
+
+  /object-revisions/{revision_id}/review:
+    post:
+      tags: [objects]
+      summary: 核验对象修订
+      parameters:
+        - $ref: "#/components/parameters/RevisionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewRequest"
+      responses:
+        "201":
+          description: 核验记录
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewRecord"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /ports:
+    post:
+      tags: [interfaces]
+      summary: 新增端口
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PortCreate"
+      responses:
+        "201":
+          description: 端口与候选修订
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PortRevision"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /ports/{port_id}/revisions:
+    post:
+      tags: [interfaces]
+      summary: 新增端口修订
+      parameters:
+        - $ref: "#/components/parameters/PortId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PortRevisionCreate"
+      responses:
+        "201":
+          description: 候选端口修订
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PortRevision"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /port-revisions/{revision_id}/review:
+    post:
+      tags: [interfaces]
+      summary: 核验端口修订
+      parameters:
+        - $ref: "#/components/parameters/RevisionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewRequest"
+      responses:
+        "201":
+          description: 核验记录
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewRecord"
+
+  /connections:
+    post:
+      tags: [interfaces]
+      summary: 建立跨对象连接
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConnectionCreate"
+      responses:
+        "201":
+          description: 连接记录
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Connection"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /internal-transfers:
+    post:
+      tags: [interfaces]
+      summary: 建立模块内部传递
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TransferCreate"
+      responses:
+        "201":
+          description: 传递记录
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Transfer"
+
+  /model-contracts:
+    post:
+      tags: [contracts]
+      summary: 新增模型合同
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ModelContractCreate"
+      responses:
+        "201":
+          description: 合同与候选修订
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModelContractRevision"
+
+  /model-contracts/{contract_id}/revisions:
+    post:
+      tags: [contracts]
+      summary: 新增模型合同修订
+      parameters:
+        - name: contract_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ModelContractRevisionCreate"
+      responses:
+        "201":
+          description: 候选合同修订
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModelContractRevision"
+
+  /delivery-edges:
+    post:
+      tags: [contracts]
+      summary: 建立模型交付边
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeliveryEdgeCreate"
+      responses:
+        "201":
+          description: 交付边
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeliveryEdge"
+
+  /design-deliveries:
+    post:
+      tags: [deliveries]
+      summary: 新建设计交付
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DesignDeliveryCreate"
+      responses:
+        "201":
+          description: 设计交付
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DesignDelivery"
+
+  /design-deliveries/{delivery_id}/revisions:
+    post:
+      tags: [deliveries]
+      summary: 上传设计交付修订
+      parameters:
+        - $ref: "#/components/parameters/DeliveryId"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/DeliveryRevisionUpload"
+      responses:
+        "201":
+          description: 候选交付修订
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DesignDeliveryRevision"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+
+  /design-delivery-revisions/{revision_id}/validate:
+    post:
+      tags: [deliveries]
+      summary: 设计交付文件/语义核验
+      parameters:
+        - $ref: "#/components/parameters/RevisionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeliveryValidation"
+      responses:
+        "201":
+          description: 核验记录
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewRecord"
+
+  /drawings:
+    get:
+      tags: [drawings]
+      summary: 图纸台账
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - name: kind
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: 图纸列表
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Drawing"
+                  next_cursor:
+                    type: [string, "null"]
+    post:
+      tags: [drawings]
+      summary: 新增图纸
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DrawingCreate"
+      responses:
+        "201":
+          description: 图纸草稿
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Drawing"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /drawings/{drawing_id}:
+    get:
+      tags: [drawings]
+      summary: 图纸详情
+      parameters:
+        - $ref: "#/components/parameters/DrawingId"
+      responses:
+        "200":
+          description: 图纸、修订、变更、核验
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DrawingDetail"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /drawings/{drawing_id}/revisions:
+    post:
+      tags: [drawings]
+      summary: 导入初始源文件
+      parameters:
+        - $ref: "#/components/parameters/DrawingId"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/DrawingRevisionUpload"
+      responses:
+        "201":
+          description: 候选图纸修订
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DrawingRevision"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /drawing-changes:
+    post:
+      tags: [drawings]
+      summary: 创建图纸变更单
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DrawingChangeCreate"
+      responses:
+        "201":
+          description: 变更单
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChangeRequest"
+
+  /drawing-changes/{change_id}/deliveries:
+    post:
+      tags: [drawings]
+      summary: 回传变更候选修订
+      parameters:
+        - $ref: "#/components/parameters/ChangeId"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/ChangeDeliveryUpload"
+      responses:
+        "201":
+          description: 候选修订
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DrawingRevision"
+
+  /drawing-revisions/{revision_id}/review:
+    post:
+      tags: [drawings]
+      summary: 图纸四项核验
+      parameters:
+        - $ref: "#/components/parameters/RevisionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DrawingReview"
+      responses:
+        "201":
+          description: 核验记录
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewRecord"
+
+  /test-recipes:
+    get:
+      tags: [drawings]
+      summary: 测试配方列表
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "200":
+          description: 配方列表
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+    post:
+      tags: [drawings]
+      summary: 新增测试配方
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TestRecipeCreate"
+      responses:
+        "201":
+          description: 配方
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+
+  /test-recipes/{recipe_id}/revisions:
+    post:
+      tags: [drawings]
+      summary: 新增配方修订
+      parameters:
+        - $ref: "#/components/parameters/RecipeId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TestRecipeRevisionCreate"
+      responses:
+        "201":
+          description: 候选配方修订
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TestRecipeRevision"
+
+  /test-recipe-revisions/{revision_id}/review:
+    post:
+      tags: [drawings]
+      summary: 核验配方修订
+      parameters:
+        - $ref: "#/components/parameters/RevisionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewRequest"
+      responses:
+        "201":
+          description: 核验记录
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewRecord"
+
+  /input-baselines:
+    post:
+      tags: [baselines]
+      summary: 创建输入基线草稿
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BaselineCreate"
+      responses:
+        "201":
+          description: 基线
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Baseline"
+
+  /input-baselines/{baseline_id}/freeze:
+    post:
+      tags: [baselines]
+      summary: 冻结输入基线
+      parameters:
+        - $ref: "#/components/parameters/BaselineId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BaselineFreeze"
+      responses:
+        "200":
+          description: 已冻结
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Baseline"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /jobs:
+    post:
+      tags: [jobs]
+      summary: 创建长任务
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JobCreate"
+      responses:
+        "202":
+          description: 已受理
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /jobs/{job_id}:
+    get:
+      tags: [jobs]
+      summary: 作业状态
+      parameters:
+        - $ref: "#/components/parameters/JobId"
+      responses:
+        "200":
+          description: 作业详情
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /simulation-runs:
+    post:
+      tags: [simulations]
+      summary: 创建仿真运行
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SimulationCreate"
+      responses:
+        "201":
+          description: 已完成或已登记
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SimulationRun"
+        "202":
+          description: 已受理长任务
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SimulationRun"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /simulation-runs/{run_id}:
+    get:
+      tags: [simulations]
+      summary: 仿真运行详情
+      parameters:
+        - $ref: "#/components/parameters/RunId"
+      responses:
+        "200":
+          description: 运行详情
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SimulationRun"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /measurement-runs:
+    post:
+      tags: [measurements]
+      summary: 导入测次与原始文件
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/MeasurementUpload"
+      responses:
+        "201":
+          description: 测次记录
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MeasurementRun"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /measurement-runs/{measurement_id}:
+    get:
+      tags: [measurements]
+      summary: 测次详情
+      parameters:
+        - $ref: "#/components/parameters/MeasurementId"
+      responses:
+        "200":
+          description: 测次详情
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MeasurementRun"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /change-requests:
+    post:
+      tags: [impact]
+      summary: 创建通用变更单
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangeRequestCreate"
+      responses:
+        "201":
+          description: 变更单
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChangeRequest"
+
+  /change-requests/{change_id}/impact:
+    post:
+      tags: [impact]
+      summary: 计算变更影响
+      parameters:
+        - $ref: "#/components/parameters/ChangeId"
+      responses:
+        "201":
+          description: 影响评估
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImpactAssessment"
+
+  /impact-assessments/{assessment_id}:
+    get:
+      tags: [impact]
+      summary: 影响评估详情
+      parameters:
+        - name: assessment_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 影响清单
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImpactAssessment"
+
+  /provenance/{entity_type}/{entity_id}:
+    get:
+      tags: [provenance]
+      summary: 查询来源链
+      parameters:
+        - name: entity_type
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: entity_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 来源链
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Provenance"
+
+  /audit-events:
+    get:
+      tags: [audit]
+      summary: 查询审计事件
+      parameters:
+        - name: actor_id
+          in: query
+          schema:
+            type: string
+        - name: entity_type
+          in: query
+          schema:
+            type: string
+        - name: entity_id
+          in: query
+          schema:
+            type: string
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: 审计事件列表
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AuditEvent"
+                  next_cursor:
+                    type: [string, "null"]
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    ProjectId:
+      name: project_id
+      in: query
+      required: true
+      schema:
+        type: string
+    ObjectId:
+      name: object_id
+      in: path
+      required: true
+      schema:
+        type: string
+    PortId:
+      name: port_id
+      in: path
+      required: true
+      schema:
+        type: string
+    RevisionId:
+      name: revision_id
+      in: path
+      required: true
+      schema:
+        type: string
+    DrawingId:
+      name: drawing_id
+      in: path
+      required: true
+      schema:
+        type: string
+    RecipeId:
+      name: recipe_id
+      in: path
+      required: true
+      schema:
+        type: string
+    DeliveryId:
+      name: delivery_id
+      in: path
+      required: true
+      schema:
+        type: string
+    ChangeId:
+      name: change_id
+      in: path
+      required: true
+      schema:
+        type: string
+    BaselineId:
+      name: baseline_id
+      in: path
+      required: true
+      schema:
+        type: string
+    JobId:
+      name: job_id
+      in: path
+      required: true
+      schema:
+        type: string
+    RunId:
+      name: run_id
+      in: path
+      required: true
+      schema:
+        type: string
+    MeasurementId:
+      name: measurement_id
+      in: path
+      required: true
+      schema:
+        type: string
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        default: 50
+        minimum: 1
+        maximum: 200
+    Cursor:
+      name: cursor
+      in: query
+      schema:
+        type: string
+
+  responses:
+    NotFound:
+      description: 资源不存在
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Conflict:
+      description: 状态或唯一性冲突
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    ValidationError:
+      description: 字段/单位/状态校验失败
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    PayloadTooLarge:
+      description: 文件超过限制
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+
+  schemas:
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          examples: [VALIDATION_FAILED]
+        message:
+          type: string
+        details:
+          type: object
+          additionalProperties: true
+        request_id:
+          type: string
+
+    Object:
+      type: object
+      required: [id, project_id, level, kind, name, configuration_id, lifecycle_status]
+      properties:
+        id:
+          type: string
+        project_id:
+          type: string
+        parent_id:
+          type: [string, "null"]
+        level:
+          type: integer
+          minimum: 0
+          maximum: 5
+        kind:
+          type: string
+        name:
+          type: string
+        definition_id:
+          type: [string, "null"]
+        configuration_id:
+          type: string
+        lifecycle_status:
+          type: string
+          enum: [draft, active, frozen, deprecated]
+        current_revision_id:
+          type: [string, "null"]
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    ObjectCreate:
+      type: object
+      required: [id, project_id, level, kind, name, configuration_id]
+      properties:
+        id:
+          type: string
+          pattern: "^OBJ-[A-Za-z0-9_-]{3,}$"
+        project_id:
+          type: string
+        parent_id:
+          type: [string, "null"]
+        level:
+          type: integer
+          minimum: 0
+          maximum: 5
+        kind:
+          type: string
+        name:
+          type: string
+          maxLength: 200
+        configuration_id:
+          type: string
+        summary:
+          type: string
+
+    ObjectDetail:
+      type: object
+      properties:
+        object:
+          $ref: "#/components/schemas/Object"
+        current_revision:
+          $ref: "#/components/schemas/ObjectRevision"
+        children:
+          type: array
+          items:
+            $ref: "#/components/schemas/Object"
+
+    ObjectRevisionCreate:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          maxLength: 200
+        summary:
+          type: string
+        attributes:
+          type: object
+          additionalProperties: true
+        effective_condition:
+          type: object
+          additionalProperties: true
+
+    ObjectRevision:
+      type: object
+      required: [id, object_id, revision_no, name, status]
+      properties:
+        id:
+          type: string
+        object_id:
+          type: string
+        parent_revision_id:
+          type: [string, "null"]
+        revision_no:
+          type: integer
+        name:
+          type: string
+        summary:
+          type: [string, "null"]
+        attributes:
+          type: object
+          additionalProperties: true
+        status:
+          type: string
+          enum: [candidate, current, superseded, rejected]
+        effective_condition:
+          type: [object, "null"]
+          additionalProperties: true
+        created_by:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        reviewed_by:
+          type: [string, "null"]
+        reviewed_at:
+          type: [string, "null"]
+          format: date-time
+
+    ReviewRequest:
+      type: object
+      required: [decision, checks]
+      properties:
+        decision:
+          type: string
+          enum: [accept, reject]
+        checks:
+          type: object
+          additionalProperties:
+            type: boolean
+        note:
+          type: string
+
+    ReviewRecord:
+      type: object
+      required: [id, entity_type, entity_id, decision, reviewer]
+      properties:
+        id:
+          type: string
+        entity_type:
+          type: string
+        entity_id:
+          type: string
+        decision:
+          type: string
+          enum: [accept, reject, approve, return]
+        reviewer:
+          type: string
+        checks:
+          type: object
+          additionalProperties: true
+        note:
+          type: [string, "null"]
+        created_at:
+          type: string
+          format: date-time
+
+    PortCreate:
+      type: object
+      required: [id, object_id, name, direction, medium, quantity, unit, reference_plane]
+      properties:
+        id:
+          type: string
+        object_id:
+          type: string
+        name:
+          type: string
+        direction:
+          type: string
+          enum: [input, output, bidirectional]
+        medium:
+          type: string
+        quantity:
+          type: string
+        unit:
+          type: string
+        reference_plane:
+          type: string
+        temperature_min_k:
+          type: [number, "null"]
+        temperature_max_k:
+          type: [number, "null"]
+        power_min_dbm:
+          type: [number, "null"]
+        power_max_dbm:
+          type: [number, "null"]
+        impedance_ohm:
+          type: [number, "null"]
+        frequency_min_hz:
+          type: [number, "null"]
+        frequency_max_hz:
+          type: [number, "null"]
+
+    PortRevisionCreate:
+      type: object
+      required: [direction, medium, quantity, unit, reference_plane]
+      properties:
+        direction:
+          type: string
+          enum: [input, output, bidirectional]
+        medium:
+          type: string
+        quantity:
+          type: string
+        unit:
+          type: string
+        reference_plane:
+          type: string
+        temperature_min_k:
+          type: [number, "null"]
+        temperature_max_k:
+          type: [number, "null"]
+        power_min_dbm:
+          type: [number, "null"]
+        power_max_dbm:
+          type: [number, "null"]
+        impedance_ohm:
+          type: [number, "null"]
+        frequency_min_hz:
+          type: [number, "null"]
+        frequency_max_hz:
+          type: [number, "null"]
+
+    PortRevision:
+      type: object
+      required: [id, port_id, revision_no, direction, medium, quantity, unit, reference_plane, status]
+      properties:
+        id:
+          type: string
+        port_id:
+          type: string
+        revision_no:
+          type: integer
+        direction:
+          type: string
+          enum: [input, output, bidirectional]
+        medium:
+          type: string
+        quantity:
+          type: string
+        unit:
+          type: string
+        reference_plane:
+          type: string
+        temperature_min_k:
+          type: [number, "null"]
+        temperature_max_k:
+          type: [number, "null"]
+        power_min_dbm:
+          type: [number, "null"]
+        power_max_dbm:
+          type: [number, "null"]
+        impedance_ohm:
+          type: [number, "null"]
+        frequency_min_hz:
+          type: [number, "null"]
+        frequency_max_hz:
+          type: [number, "null"]
+        status:
+          type: string
+          enum: [candidate, current, superseded, rejected]
+        created_at:
+          type: string
+          format: date-time
+
+    ConnectionCreate:
+      type: object
+      required: [id, from_port_revision_id, to_port_revision_id]
+      properties:
+        id:
+          type: string
+        from_port_revision_id:
+          type: string
+        to_port_revision_id:
+          type: string
+        note:
+          type: string
+
+    Connection:
+      type: object
+      required: [id, from_port_revision_id, to_port_revision_id, status]
+      properties:
+        id:
+          type: string
+        from_port_revision_id:
+          type: string
+        to_port_revision_id:
+          type: string
+        status:
+          type: string
+          enum: [recorded, verified, stale, rejected]
+        note:
+          type: [string, "null"]
+        created_at:
+          type: string
+          format: date-time
+
+    TransferCreate:
+      type: object
+      required: [id, from_port_revision_id, to_port_revision_id, model_kind]
+      properties:
+        id:
+          type: string
+        from_port_revision_id:
+          type: string
+        to_port_revision_id:
+          type: string
+        model_kind:
+          type: string
+          enum: [attenuation_db, gain_db, delay_ns, mapping]
+        value:
+          type: [number, "null"]
+        uncertainty:
+          type: [number, "null"]
+        model_version:
+          type: string
+        note:
+          type: string
+
+    Transfer:
+      type: object
+      required: [id, from_port_revision_id, to_port_revision_id, model_kind, status]
+      properties:
+        id:
+          type: string
+        from_port_revision_id:
+          type: string
+        to_port_revision_id:
+          type: string
+        model_kind:
+          type: string
+        value:
+          type: [number, "null"]
+        uncertainty:
+          type: [number, "null"]
+        status:
+          type: string
+          enum: [recorded, verified, stale, rejected]
+
+    ModelContractCreate:
+      type: object
+      required: [id, owner_object_id, name, inputs, outputs]
+      properties:
+        id:
+          type: string
+        owner_object_id:
+          type: string
+        name:
+          type: string
+        inputs:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        outputs:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        conditions:
+          type: object
+          additionalProperties: true
+        uncertainty:
+          type: object
+          additionalProperties: true
+        solver_method:
+          type: string
+        calibration_status:
+          type: string
+          enum: [uncalibrated, partial, calibrated]
+
+    ModelContractRevisionCreate:
+      type: object
+      required: [inputs, outputs]
+      properties:
+        inputs:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        outputs:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        conditions:
+          type: object
+          additionalProperties: true
+        uncertainty:
+          type: object
+          additionalProperties: true
+        solver_method:
+          type: string
+        calibration_status:
+          type: string
+          enum: [uncalibrated, partial, calibrated]
+
+    ModelContractRevision:
+      type: object
+      required: [id, contract_id, revision_no, status]
+      properties:
+        id:
+          type: string
+        contract_id:
+          type: string
+        revision_no:
+          type: integer
+        inputs:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        outputs:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        conditions:
+          type: [object, "null"]
+          additionalProperties: true
+        uncertainty:
+          type: [object, "null"]
+          additionalProperties: true
+        solver_method:
+          type: [string, "null"]
+        calibration_status:
+          type: string
+          enum: [uncalibrated, partial, calibrated]
+        status:
+          type: string
+          enum: [candidate, current, superseded, rejected]
+        created_at:
+          type: string
+          format: date-time
+
+    DeliveryEdgeCreate:
+      type: object
+      required: [id, from_contract_revision_id, to_contract_revision_id]
+      properties:
+        id:
+          type: string
+        from_contract_revision_id:
+          type: string
+        to_contract_revision_id:
+          type: string
+        condition:
+          type: object
+          additionalProperties: true
+
+    DeliveryEdge:
+      type: object
+      required: [id, from_contract_revision_id, to_contract_revision_id, status]
+      properties:
+        id:
+          type: string
+        from_contract_revision_id:
+          type: string
+        to_contract_revision_id:
+          type: string
+        condition:
+          type: [object, "null"]
+          additionalProperties: true
+        status:
+          type: string
+          enum: [recorded, verified, stale, rejected]
+
+    DesignDeliveryCreate:
+      type: object
+      required: [id, project_id, object_id, name]
+      properties:
+        id:
+          type: string
+        project_id:
+          type: string
+        object_id:
+          type: string
+        tool_id:
+          type: string
+        name:
+          type: string
+
+    DesignDelivery:
+      type: object
+      required: [id, project_id, object_id, name, status]
+      properties:
+        id:
+          type: string
+        project_id:
+          type: string
+        object_id:
+          type: string
+        tool_id:
+          type: [string, "null"]
+        name:
+          type: string
+        current_revision_id:
+          type: [string, "null"]
+        candidate_revision_id:
+          type: [string, "null"]
+        status:
+          type: string
+          enum: [draft, in_review, verified, rejected, superseded]
+        created_at:
+          type: string
+          format: date-time
+
+    DeliveryRevisionUpload:
+      type: object
+      required: [external_revision, files]
+      properties:
+        external_revision:
+          type: string
+        exported_at:
+          type: string
+          format: date-time
+        responsible:
+          type: string
+        units:
+          type: string
+        topcell:
+          type: string
+        layer_table:
+          type: string
+          description: JSON 字符串
+        port_list:
+          type: string
+          description: JSON 字符串
+        diff_note:
+          type: string
+        files:
+          type: array
+          items:
+            type: string
+            format: binary
+
+    DesignDeliveryRevision:
+      type: object
+      required: [id, delivery_id, revision_no, external_revision, status]
+      properties:
+        id:
+          type: string
+        delivery_id:
+          type: string
+        revision_no:
+          type: integer
+        external_revision:
+          type: string
+        units:
+          type: [string, "null"]
+        topcell:
+          type: [string, "null"]
+        status:
+          type: string
+          enum: [candidate, verified, rejected, superseded]
+        created_at:
+          type: string
+          format: date-time
+
+    DeliveryValidation:
+      type: object
+      required: [decision, checks]
+      properties:
+        decision:
+          type: string
+          enum: [accept, reject]
+        checks:
+          type: object
+          required: [source, units, layers, topcell, ports, diff]
+          properties:
+            source:
+              type: string
+              enum: [pass, fail, na]
+            units:
+              type: string
+              enum: [pass, fail, na]
+            layers:
+              type: string
+              enum: [pass, fail, na]
+            topcell:
+              type: string
+              enum: [pass, fail, na]
+            ports:
+              type: string
+              enum: [pass, fail, na]
+            diff:
+              type: string
+              enum: [pass, fail, na]
+        note:
+          type: string
+
+    DrawingCreate:
+      type: object
+      required: [project_id, title, kind, object_id]
+      properties:
+        project_id:
+          type: string
+        number:
+          type: string
+        title:
+          type: string
+        kind:
+          type: string
+          enum: [chip_layout, junction_process, test_timing, measurement_diagram, package, control, facility, other]
+        object_id:
+          type: string
+        tool_route:
+          type: string
+
+    Drawing:
+      type: object
+      required: [id, project_id, number, title, kind, object_id, status]
+      properties:
+        id:
+          type: string
+        project_id:
+          type: string
+        number:
+          type: string
+        title:
+          type: string
+        kind:
+          type: string
+        object_id:
+          type: string
+        tool_route:
+          type: string
+        status:
+          type: string
+        current_revision_id:
+          type: [string, "null"]
+        candidate_revision_id:
+          type: [string, "null"]
+        created_at:
+          type: string
+          format: date-time
+
+    DrawingDetail:
+      type: object
+      properties:
+        drawing:
+          $ref: "#/components/schemas/Drawing"
+        revisions:
+          type: array
+          items:
+            $ref: "#/components/schemas/DrawingRevision"
+        changes:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChangeRequest"
+        reviews:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReviewRecord"
+
+    DrawingRevisionUpload:
+      type: object
+      required: [source_revision, file]
+      properties:
+        source_revision:
+          type: string
+        notes:
+          type: string
+        file:
+          type: string
+          format: binary
+
+    ChangeDeliveryUpload:
+      type: object
+      required: [source_revision, file]
+      properties:
+        source_revision:
+          type: string
+        notes:
+          type: string
+        file:
+          type: string
+          format: binary
+
+    DrawingRevision:
+      type: object
+      required: [id, drawing_id, revision_no, source_revision, artifact_sha, filename, status]
+      properties:
+        id:
+          type: string
+        drawing_id:
+          type: string
+        parent_revision_id:
+          type: [string, "null"]
+        change_id:
+          type: [string, "null"]
+        revision_no:
+          type: integer
+        source_revision:
+          type: string
+        artifact_sha:
+          type: string
+        filename:
+          type: string
+        tool_id:
+          type: [string, "null"]
+        notes:
+          type: [string, "null"]
+        status:
+          type: string
+          enum: [candidate, verified, rejected, superseded]
+        created_at:
+          type: string
+          format: date-time
+        reviewed_by:
+          type: [string, "null"]
+        reviewed_at:
+          type: [string, "null"]
+          format: date-time
+
+    DrawingChangeCreate:
+      type: object
+      required: [project_id, drawing_id, scope, reason]
+      properties:
+        project_id:
+          type: string
+        drawing_id:
+          type: string
+        base_revision_id:
+          type: string
+        scope:
+          type: string
+        reason:
+          type: string
+        affected_refs:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+
+    ChangeRequest:
+      type: object
+      required: [id, project_id, change_type, entity_type, entity_id, scope, reason, status]
+      properties:
+        id:
+          type: string
+        project_id:
+          type: string
+        change_type:
+          type: string
+          enum: [drawing, parameter, design_delivery, requirement, test_timing, other]
+        entity_type:
+          type: string
+        entity_id:
+          type: string
+        base_revision_id:
+          type: [string, "null"]
+        scope:
+          type: string
+        reason:
+          type: string
+        affected_refs:
+          type: [array, "null"]
+          items:
+            type: object
+            additionalProperties: true
+        route:
+          type: [string, "null"]
+        status:
+          type: string
+          enum: [draft, awaiting_delivery, candidate_review, verified, rejected, closed]
+        created_at:
+          type: string
+          format: date-time
+
+    DrawingReview:
+      type: object
+      required: [decision, checks]
+      properties:
+        decision:
+          type: string
+          enum: [accept, reject]
+        checks:
+          type: object
+          required: [source, units, geometry, interfaces]
+          properties:
+            source:
+              type: boolean
+            units:
+              type: boolean
+            geometry:
+              type: boolean
+            interfaces:
+              type: boolean
+        note:
+          type: string
+
+    TestRecipeCreate:
+      type: object
+      required: [id, project_id, name, object_id, kind]
+      properties:
+        id:
+          type: string
+        project_id:
+          type: string
+        name:
+          type: string
+        object_id:
+          type: string
+        kind:
+          type: string
+          enum: [rabi, t1, t2, t2echo, s21, spectroscopy]
+
+    TestRecipeRevisionCreate:
+      type: object
+      required: [content]
+      properties:
+        content:
+          type: object
+          additionalProperties: true
+        drawing_revision_id:
+          type: string
+
+    TestRecipeRevision:
+      type: object
+      required: [id, recipe_id, revision_no, content, status]
+      properties:
+        id:
+          type: string
+        recipe_id:
+          type: string
+        revision_no:
+          type: integer
+        content:
+          type: object
+          additionalProperties: true
+        drawing_revision_id:
+          type: [string, "null"]
+        status:
+          type: string
+          enum: [candidate, current, superseded, rejected]
+        created_at:
+          type: string
+          format: date-time
+
+    BaselineCreate:
+      type: object
+      required: [project_id, configuration_id, state, items]
+      properties:
+        project_id:
+          type: string
+        configuration_id:
+          type: string
+        state:
+          type: string
+          enum: [design, manufacturing, test]
+        note:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/BaselineItem"
+
+    BaselineItem:
+      type: object
+      required: [entity_type, entity_id, revision_id]
+      properties:
+        entity_type:
+          type: string
+        entity_id:
+          type: string
+        revision_id:
+          type: string
+        artifact_sha:
+          type: string
+        role:
+          type: string
+
+    BaselineFreeze:
+      type: object
+      properties:
+        note:
+          type: string
+
+    Baseline:
+      type: object
+      required: [id, project_id, configuration_id, state, status]
+      properties:
+        id:
+          type: string
+        project_id:
+          type: string
+        configuration_id:
+          type: string
+        state:
+          type: string
+          enum: [design, manufacturing, test]
+        status:
+          type: string
+          enum: [draft, frozen, superseded]
+        frozen_by:
+          type: [string, "null"]
+        frozen_at:
+          type: [string, "null"]
+          format: date-time
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/BaselineItem"
+
+    JobCreate:
+      type: object
+      required: [project_id, type, idempotency_key]
+      properties:
+        project_id:
+          type: string
+        type:
+          type: string
+          enum: [cad_pdf, simulation, parse, report]
+        tool_id:
+          type: string
+        input_baseline_id:
+          type: string
+        input_sha256:
+          type: string
+        parameters:
+          type: object
+          additionalProperties: true
+        idempotency_key:
+          type: string
+
+    Job:
+      type: object
+      required: [id, type, status]
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+        tool_id:
+          type: [string, "null"]
+        input_baseline_id:
+          type: [string, "null"]
+        status:
+          type: string
+          enum: [queued, running, completed, failed, blocked, reviewed, published, cancelled]
+        error_code:
+          type: [string, "null"]
+        error_message:
+          type: [string, "null"]
+        log_artifact_sha:
+          type: [string, "null"]
+        created_at:
+          type: string
+          format: date-time
+        started_at:
+          type: [string, "null"]
+          format: date-time
+        finished_at:
+          type: [string, "null"]
+          format: date-time
+
+    SimulationCreate:
+      type: object
+      required: [project_id, object_id, kind, parameters]
+      properties:
+        project_id:
+          type: string
+        object_id:
+          type: string
+        contract_revision_id:
+          type: string
+        kind:
+          type: string
+          enum: [transmon, rabi, spectroscopy, other]
+        parameters:
+          type: object
+          additionalProperties:
+            type: [number, string, boolean]
+        units:
+          type: object
+          additionalProperties:
+            type: string
+
+    SimulationRun:
+      type: object
+      required: [id, object_id, kind, solver, solver_version, input_sha256, status, calibration_status]
+      properties:
+        id:
+          type: string
+        job_id:
+          type: [string, "null"]
+        object_id:
+          type: string
+        contract_revision_id:
+          type: [string, "null"]
+        kind:
+          type: string
+        parameters:
+          type: object
+          additionalProperties: true
+        units:
+          type: object
+          additionalProperties: true
+        solver:
+          type: string
+        solver_version:
+          type: string
+        input_sha256:
+          type: string
+        status:
+          type: string
+          enum: [queued, running, completed, failed, blocked]
+        result:
+          type: [object, "null"]
+          additionalProperties: true
+        calibration_status:
+          type: string
+          enum: [uncalibrated, partial, calibrated]
+        error:
+          type: [string, "null"]
+        created_at:
+          type: string
+          format: date-time
+        completed_at:
+          type: [string, "null"]
+          format: date-time
+
+    MeasurementUpload:
+      type: object
+      required: [sample_id, object_id, kind, measured_at, temperature_k, reference_plane, file]
+      properties:
+        sample_id:
+          type: string
+        object_id:
+          type: string
+        kind:
+          type: string
+          enum: [spectroscopy, s21, rabi, t1, t2, t2echo, other]
+        measured_at:
+          type: string
+          format: date-time
+        temperature_k:
+          type: number
+          exclusiveMinimum: 0
+        power_dbm:
+          type: number
+        reference_plane:
+          type: string
+        drawing_revision_id:
+          type: string
+        simulation_run_id:
+          type: string
+        notes:
+          type: string
+        file:
+          type: string
+          format: binary
+
+    MeasurementRun:
+      type: object
+      required: [id, sample_id, object_id, kind, measured_at, temperature_k, reference_plane, raw_artifact_sha, filename, status]
+      properties:
+        id:
+          type: string
+        sample_id:
+          type: string
+        object_id:
+          type: string
+        kind:
+          type: string
+        measured_at:
+          type: string
+          format: date-time
+        temperature_k:
+          type: number
+        power_dbm:
+          type: [number, "null"]
+        reference_plane:
+          type: string
+        raw_artifact_sha:
+          type: string
+        filename:
+          type: string
+        drawing_revision_id:
+          type: [string, "null"]
+        simulation_run_id:
+          type: [string, "null"]
+        status:
+          type: string
+          enum: [recorded, parsed, fitted, verified, rejected]
+        created_at:
+          type: string
+          format: date-time
+
+    ChangeRequestCreate:
+      type: object
+      required: [project_id, change_type, entity_type, entity_id, scope, reason]
+      properties:
+        project_id:
+          type: string
+        change_type:
+          type: string
+          enum: [drawing, parameter, design_delivery, requirement, test_timing, other]
+        entity_type:
+          type: string
+        entity_id:
+          type: string
+        base_revision_id:
+          type: string
+        scope:
+          type: string
+        reason:
+          type: string
+        affected_refs:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+
+    ImpactAssessment:
+      type: object
+      required: [id, change_id, status, items]
+      properties:
+        id:
+          type: string
+        change_id:
+          type: string
+        baseline_id:
+          type: [string, "null"]
+        status:
+          type: string
+          enum: [draft, calculated, confirmed, rejected]
+        field_diff:
+          type: object
+          additionalProperties: true
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ImpactItem"
+        confirmed_by:
+          type: [string, "null"]
+        confirmed_at:
+          type: [string, "null"]
+          format: date-time
+
+    ImpactItem:
+      type: object
+      required: [target_type, target_id, classification, causal_path, reason]
+      properties:
+        id:
+          type: string
+        target_type:
+          type: string
+        target_id:
+          type: string
+        target_revision:
+          type: [string, "null"]
+        classification:
+          type: string
+          enum: [recompute, review, valid]
+        causal_path:
+          type: array
+          items:
+            type: string
+        reason:
+          type: string
+        confirmed:
+          type: boolean
+        confirmation_note:
+          type: [string, "null"]
+
+    Provenance:
+      type: object
+      required: [output, chain, complete]
+      properties:
+        output:
+          type: object
+          properties:
+            type:
+              type: string
+            id:
+              type: string
+        chain:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        complete:
+          type: boolean
+        missing:
+          type: array
+          items:
+            type: string
+
+    Trace:
+      type: object
+      properties:
+        object:
+          $ref: "#/components/schemas/Object"
+        ancestors:
+          type: array
+          items:
+            type: string
+        ports:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        model_contracts:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        drawings:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        measurements:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        provenance:
+          type: object
+          properties:
+            complete:
+              type: boolean
+            missing:
+              type: array
+              items:
+                type: string
+
+    AuditEvent:
+      type: object
+      properties:
+        id:
+          type: string
+        occurred_at:
+          type: string
+          format: date-time
+        actor_id:
+          type: [string, "null"]
+        actor_role:
+          type: [string, "null"]
+        action:
+          type: string
+        entity_type:
+          type: [string, "null"]
+        entity_id:
+          type: [string, "null"]
+        before_revision:
+          type: [string, "null"]
+        after_revision:
+          type: [string, "null"]
+        result:
+          type: string
+          enum: [success, failure]
+        reason:
+          type: [string, "null"]
+        request_id:
+          type: [string, "null"]

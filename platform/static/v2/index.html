@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>V0.2 工程工作台</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./styles.css">
+  <script defer src="./app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">Q</span>
+      <div>
+        <strong>超导量子工程设计与仿真平台</strong>
+        <small>V0.2 工程工作台 · 对象 · 图纸 · 作业</small>
+      </div>
+    </div>
+    <div class="controls">
+      <label>项目 <input id="project" value="PRJ-SQ01" maxlength="80"></label>
+      <label>Token <input id="token" type="password" placeholder="可选 bearer token"></label>
+      <button id="refresh" class="primary">刷新</button>
+    </div>
+  </header>
+
+  <nav class="tabs" aria-label="工作台视图">
+    <button type="button" data-view="objects" class="active">工程对象</button>
+    <button type="button" data-view="drawings">图纸</button>
+    <button type="button" data-view="measurements">测次</button>
+    <button type="button" data-view="jobs">作业</button>
+  </nav>
+
+  <main>
+    <section id="view-objects" class="view">
+      <div class="split">
+        <section class="panel">
+          <div class="panel-head"><h2>对象分解</h2><span id="object-count" class="muted"></span></div>
+          <div id="object-list" class="list"></div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>对象追溯</h2></div>
+          <div id="trace" class="trace"><p class="muted">选择左侧对象查看追溯。</p></div>
+        </section>
+      </div>
+    </section>
+
+    <section id="view-drawings" class="view" hidden>
+      <div class="split">
+        <section class="panel">
+          <div class="panel-head">
+            <h2>图纸台账</h2>
+            <div class="head-actions"><span id="drawing-count" class="muted"></span><button type="button" id="new-drawing" class="primary">＋ 新增</button></div>
+          </div>
+          <div id="new-drawing-form"></div>
+          <div id="drawing-list" class="list"></div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>图纸详情</h2></div>
+          <div id="drawing-detail" class="trace"><p class="muted">选择左侧图纸查看修订。</p></div>
+        </section>
+      </div>
+    </section>
+
+    <section id="view-measurements" class="view" hidden>
+      <div class="split">
+        <section class="panel">
+          <div class="panel-head"><h2>样品与测次</h2><span id="measurement-count" class="muted"></span></div>
+          <div id="measurement-list" class="list"></div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>测次详情与条件</h2></div>
+          <div id="measurement-detail" class="trace"><p class="muted">选择左侧测次查看条件。</p></div>
+        </section>
+      </div>
+    </section>
+
+    <section id="view-jobs" class="view" hidden>
+      <div class="split">
+        <section class="panel">
+          <div class="panel-head"><h2>作业队列</h2><span id="job-count" class="muted"></span></div>
+          <div id="job-list" class="list"></div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>作业详情</h2></div>
+          <div id="job-detail" class="trace"><p class="muted">选择左侧作业查看状态。</p></div>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
