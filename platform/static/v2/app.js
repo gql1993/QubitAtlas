@@ -11,6 +11,7 @@
     samples: [],
     requirements: [],
     configurations: [],
+    definitions: [],
     changes: [],
     jobs: [],
     selectedObject: null,
@@ -18,6 +19,7 @@
     selectedMeasurement: null,
     selectedRequirement: null,
     selectedConfiguration: null,
+    selectedDefinition: null,
     selectedChange: null,
     selectedJob: null,
     releaseIds: {}
@@ -39,7 +41,7 @@
 
   // Monotonic render tokens: an in-flight fetch must not repaint the detail
   // panel after a newer selection (or after the user started editing it).
-  const renderSeq = { requirement: 0, configuration: 0, change: 0 };
+  const renderSeq = { requirement: 0, configuration: 0, definition: 0, change: 0 };
 
   let toastTimer;
   function toast(message, isError = false) {
@@ -145,6 +147,9 @@
       parts.push(`<div class="crumb">${trace.ancestors.map((item) => esc(item.name)).concat(esc(trace.object.name)).join(' / ')}</div>`);
       parts.push(`<div class="row"><strong>${esc(trace.object.name)}</strong><span class="badge blue">L${esc(trace.object.level)} · ${esc(trace.object.kind)}</span></div>`);
       parts.push(`<div class="row"><span>当前修订</span><code>${esc(trace.object.current_revision_id || '无')}</code></div>`);
+      if (trace.object.definition_id) {
+        parts.push(`<div class="row"><span>对象定义</span><code>${esc(trace.object.definition_id)}</code></div>`);
+      }
       parts.push(`<div class="row"><span>来源链</span>${trace.provenance.complete ? '<span class="badge green">完整</span>' : `<span class="badge orange">缺 ${trace.provenance.missing.length} 项</span>`}</div>`);
 
       const section = (title, items, render) => {
@@ -164,6 +169,69 @@
       $('trace').innerHTML = parts.join('');
     } catch (error) {
       $('trace').innerHTML = `<p class="empty">${esc(error.message)}</p>`;
+      toast(error.message, true);
+    }
+  }
+
+  async function showNewObjectForm() {
+    await ensureObjects();
+    try {
+      const [definitions, configurations] = await Promise.all([
+        api(`/object-definitions?project_id=${encodeURIComponent(state.project)}`),
+        api(`/configurations?project_id=${encodeURIComponent(state.project)}`)
+      ]);
+      state.definitions = definitions.items || [];
+      state.configurations = configurations.items || [];
+      const configuration = state.configurations[0];
+      if (!configuration) {
+        toast('当前项目没有可用配置，请先在需求与BOM页创建配置。', true);
+        return;
+      }
+      const definitionOptions = state.definitions.map((item) => (
+        `<option value="${esc(item.id)}">${esc(item.name)} · ${esc(item.kind)}</option>`
+      )).join('');
+      $('new-object-form').innerHTML = `
+        <form class="form" id="create-object-form" data-configuration="${esc(configuration.id)}">
+          <div class="field"><label>名称 *</label><input name="name" required maxlength="200"></div>
+          <div class="field"><label>类别 *</label><input name="kind" required maxlength="80"></div>
+          <div class="field"><label>父对象</label><select name="parent_id"><option value="">（无父对象，作为根节点）</option>${objectOptions()}</select></div>
+          <div class="field"><label>定义模板</label><select name="definition_id"><option value="">（无）</option>${definitionOptions}</select></div>
+          <div class="field"><label>摘要</label><textarea name="summary" maxlength="2000"></textarea></div>
+          <div class="actions"><button type="submit" class="primary">创建对象</button><button type="button" data-cancel-object>取消</button></div>
+        </form>`;
+      const form = $('create-object-form');
+      form.elements.definition_id.addEventListener('change', () => {
+        const definition = state.definitions.find(
+          (item) => item.id === form.elements.definition_id.value
+        );
+        if (definition) form.elements.kind.value = definition.kind;
+      });
+    } catch (error) {
+      toast(error.message, true);
+    }
+  }
+
+  async function handleNewObject(event) {
+    const form = event.target;
+    if (!form || form.id !== 'create-object-form') return;
+    event.preventDefault();
+    const submit = form.querySelector('[type="submit"]');
+    if (submit) submit.disabled = true;
+    try {
+      const values = Object.fromEntries(new FormData(form).entries());
+      if (!values.parent_id) delete values.parent_id;
+      if (!values.definition_id) delete values.definition_id;
+      const created = await apiPost('/objects', {
+        ...values,
+        project_id: state.project,
+        configuration_id: form.dataset.configuration
+      });
+      $('new-object-form').innerHTML = '';
+      await loadObjects();
+      if (created.object?.id) await showTrace(created.object.id);
+      toast('对象已创建。');
+    } catch (error) {
+      if (submit) submit.disabled = false;
       toast(error.message, true);
     }
   }
@@ -557,17 +625,22 @@
   }
 
   async function loadMaster() {
-    const [requirements, configurations] = await Promise.all([
+    const [requirements, configurations, definitions] = await Promise.all([
       api(`/requirements?project_id=${encodeURIComponent(state.project)}`),
-      api(`/configurations?project_id=${encodeURIComponent(state.project)}`)
+      api(`/configurations?project_id=${encodeURIComponent(state.project)}`),
+      api(`/object-definitions?project_id=${encodeURIComponent(state.project)}`)
     ]);
     state.requirements = requirements.items || [];
     state.configurations = configurations.items || [];
+    state.definitions = definitions.items || [];
     if (!state.requirements.some((item) => item.id === state.selectedRequirement)) {
       state.selectedRequirement = state.requirements[0]?.id || null;
     }
     if (!state.configurations.some((item) => item.id === state.selectedConfiguration)) {
       state.selectedConfiguration = state.configurations[0]?.id || null;
+    }
+    if (!state.definitions.some((item) => item.id === state.selectedDefinition)) {
+      state.selectedDefinition = state.definitions[0]?.id || null;
     }
     $('requirement-list').innerHTML = state.requirements.length
       ? state.requirements.map((item) => `
@@ -583,8 +656,54 @@
           <small>${esc(item.id)} · ${esc(item.state)}</small>
         </button>`).join('')
       : '<p class="empty">暂无配置。</p>';
+    $('definition-count').textContent = `${state.definitions.length} 个`;
+    $('definition-list').innerHTML = state.definitions.length
+      ? state.definitions.map((item) => `
+        <button type="button" class="item ${state.selectedDefinition === item.id ? 'selected' : ''}" data-definition="${esc(item.id)}">
+          <strong>${esc(item.name)}</strong>
+          <small>${esc(item.kind)} · ${esc(item.id)}</small>
+        </button>`).join('')
+      : '<p class="empty">暂无对象定义。</p>';
     if (state.selectedRequirement) await showRequirement(state.selectedRequirement);
     if (state.selectedConfiguration) await showConfiguration(state.selectedConfiguration);
+    if (state.selectedDefinition) await showDefinition(state.selectedDefinition);
+  }
+
+  async function showDefinition(id) {
+    state.selectedDefinition = id;
+    const seq = ++renderSeq.definition;
+    document.querySelectorAll('[data-definition]').forEach((node) => {
+      node.classList.toggle('selected', node.dataset.definition === id);
+    });
+    try {
+      const detail = await api(`/object-definitions/${encodeURIComponent(id)}`);
+      if (seq !== renderSeq.definition) return;
+      const definition = detail.definition;
+      const parts = [];
+      parts.push(`<div class="row"><strong>${esc(definition.name)}</strong><span class="badge blue">${esc(definition.kind)}</span></div>`);
+      parts.push(`<div class="row"><span>标识</span><code>${esc(definition.id)}</code></div>`);
+      parts.push(`<div class="row"><span>状态</span><span>${esc(definition.status)}</span></div>`);
+      parts.push(`<h3>模板属性</h3><pre>${esc(JSON.stringify(definition.attributes || {}, null, 2))}</pre>`);
+      parts.push(`<h3>实例 (${(detail.instances || []).length})</h3>`);
+      parts.push((detail.instances || []).length
+        ? `<ul>${detail.instances.map((item) => `<li><strong>${esc(item.name)}</strong> · <code>${esc(item.id)}</code> · L${esc(item.level)}</li>`).join('')}</ul>`
+        : '<p class="muted">暂无实例。</p>');
+      $('definition-detail').innerHTML = parts.join('');
+    } catch (error) {
+      if (seq !== renderSeq.definition) return;
+      $('definition-detail').innerHTML = `<p class="empty">${esc(error.message)}</p>`;
+      toast(error.message, true);
+    }
+  }
+
+  async function showNewDefinitionForm() {
+    $('new-definition-form').innerHTML = `
+      <form class="form" id="create-definition-form">
+        <div class="field"><label>定义名称 *</label><input name="name" required maxlength="200"></div>
+        <div class="field"><label>类别 *</label><input name="kind" required maxlength="80" placeholder="器件 / 组件 / 模块 …"></div>
+        <div class="field"><label>模板属性 JSON</label><textarea name="attributes" placeholder='{"EJ_GHz": 15}'>{}</textarea></div>
+        <div class="actions"><button type="submit" class="primary">创建定义</button><button type="button" data-cancel-master>取消</button></div>
+      </form>`;
   }
 
   async function showRequirement(id) {
@@ -712,6 +831,7 @@
     const action = form.dataset.action || form.id;
     if (![
       'create-requirement-form', 'create-configuration-form',
+      'create-definition-form',
       'add-requirement-revision', 'review-requirement',
       'allocate-requirement', 'add-bom'
     ].includes(action)) return;
@@ -734,6 +854,22 @@
         state.selectedConfiguration = created.id;
         await loadMaster();
         toast('配置已创建。');
+      } else if (action === 'create-definition-form') {
+        const values = Object.fromEntries(new FormData(form).entries());
+        const raw = (values.attributes || '').trim();
+        try {
+          values.attributes = raw ? JSON.parse(raw) : {};
+        } catch {
+          throw new Error('模板属性必须是合法 JSON');
+        }
+        const created = await apiPost('/object-definitions', {
+          ...values,
+          project_id: state.project
+        });
+        $('new-definition-form').innerHTML = '';
+        state.selectedDefinition = created.id;
+        await loadMaster();
+        toast('对象定义已创建。');
       } else if (action === 'add-requirement-revision') {
         const values = Object.fromEntries(new FormData(form).entries());
         for (const key of ['target_value', 'target_min', 'target_max']) {
@@ -964,6 +1100,29 @@
     const button = event.target.closest('[data-measurement]');
     if (button) showMeasurement(button.dataset.measurement);
   });
+  $('new-object').addEventListener('click', () => {
+    if ($('new-object-form').innerHTML.trim()) {
+      $('new-object-form').innerHTML = '';
+    } else {
+      showNewObjectForm();
+    }
+  });
+  $('new-object-form').addEventListener('submit', handleNewObject);
+  $('new-object-form').addEventListener('click', (event) => {
+    if (event.target.closest('[data-cancel-object]')) $('new-object-form').innerHTML = '';
+  });
+  $('new-definition').addEventListener('click', () => {
+    if ($('new-definition-form').innerHTML.trim()) {
+      $('new-definition-form').innerHTML = '';
+    } else {
+      showNewDefinitionForm();
+    }
+  });
+  $('new-definition-form').addEventListener('submit', handleMasterSubmit);
+  $('definition-list').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-definition]');
+    if (button) showDefinition(button.dataset.definition);
+  });
   document.getElementById('requirement-list').addEventListener('click', (event) => {
     const button = event.target.closest('[data-requirement]');
     if (button) showRequirement(button.dataset.requirement);
@@ -990,7 +1149,7 @@
   $('new-configuration-form').addEventListener('submit', handleMasterSubmit);
   $('requirement-detail').addEventListener('submit', handleMasterSubmit);
   $('bom-detail').addEventListener('submit', handleMasterSubmit);
-  document.querySelectorAll('#new-requirement-form, #new-configuration-form').forEach((node) => {
+  document.querySelectorAll('#new-requirement-form, #new-configuration-form, #new-definition-form').forEach((node) => {
     node.addEventListener('click', (event) => {
       if (event.target.closest('[data-cancel-master]')) node.innerHTML = '';
     });

@@ -5864,6 +5864,7 @@ def create_v2_app(
                 "name": obj.name,
                 "level": obj.level,
                 "kind": obj.kind,
+                "definition_id": obj.definition_id,
                 "lifecycle_status": obj.lifecycle_status,
                 "parent_id": obj.parent_id,
                 "current_revision_id": obj.current_revision_id,

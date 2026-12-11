@@ -102,6 +102,22 @@ def main() -> None:
                 trace_text = page.locator("#trace").inner_text()
                 assert "来源链" in trace_text and "当前修订" in trace_text
 
+                page.click("#new-object")
+                page.wait_for_selector("#create-object-form")
+                page.fill(
+                    '#create-object-form input[name="name"]', "E2E 验证对象"
+                )
+                page.fill(
+                    '#create-object-form input[name="kind"]', "组件"
+                )
+                page.select_option(
+                    '#create-object-form select[name="parent_id"]', "OBJ-CHIP"
+                )
+                page.click('#create-object-form button[type="submit"]')
+                page.wait_for_function(
+                    "document.getElementById('trace').textContent.includes('E2E 验证对象')"
+                )
+
                 page.click('[data-view="drawings"]')
                 page.wait_for_selector("[data-drawing]")
                 page.click("#new-drawing")
@@ -265,6 +281,24 @@ def main() -> None:
                 page.wait_for_function(
                     "document.getElementById('bom-detail').textContent.includes('OBJ-CHIP → OBJ-Q1')"
                 )
+
+                page.click("#new-definition")
+                page.fill(
+                    '#create-definition-form input[name="name"]',
+                    "E2E Transmon 模板",
+                )
+                page.fill(
+                    '#create-definition-form input[name="kind"]', "器件"
+                )
+                page.fill(
+                    '#create-definition-form textarea[name="attributes"]',
+                    '{"EJ_GHz": 15}',
+                )
+                page.click('#create-definition-form button[type="submit"]')
+                page.wait_for_function(
+                    "document.getElementById('definition-detail').textContent.includes('E2E Transmon 模板')"
+                )
+                assert "EJ_GHz" in page.locator("#definition-detail").inner_text()
 
                 page.click('[data-view="impact"]')
                 page.wait_for_selector("[data-change]")

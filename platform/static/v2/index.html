@@ -38,7 +38,11 @@
     <section id="view-objects" class="view">
       <div class="split">
         <section class="panel">
-          <div class="panel-head"><h2>对象分解</h2><span id="object-count" class="muted"></span></div>
+          <div class="panel-head">
+            <h2>对象分解</h2>
+            <div class="head-actions"><span id="object-count" class="muted"></span><button type="button" id="new-object" class="primary">＋ 新增</button></div>
+          </div>
+          <div id="new-object-form"></div>
           <div id="object-list" class="list"></div>
         </section>
         <section class="panel">
@@ -99,6 +103,20 @@
         <section class="panel">
           <div class="panel-head"><h2>BOM</h2></div>
           <div id="bom-detail" class="trace"><p class="muted">选择配置查看 BOM。</p></div>
+        </section>
+      </div>
+      <div class="split" style="margin-top:16px">
+        <section class="panel">
+          <div class="panel-head">
+            <h2>对象定义</h2>
+            <div class="head-actions"><span id="definition-count" class="muted"></span><button type="button" id="new-definition" class="primary">＋ 新增</button></div>
+          </div>
+          <div id="new-definition-form"></div>
+          <div id="definition-list" class="list"></div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>定义详情</h2></div>
+          <div id="definition-detail" class="trace"><p class="muted">选择定义查看模板与实例。</p></div>
         </section>
       </div>
     </section>
