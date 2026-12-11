@@ -5528,7 +5528,8 @@ def create_v2_app(
 
     @app.post("/v1/bom-items", status_code=201)
     def create_bom_item(payload: BomItemCreate, session: Session = Depends(_db)):
-        if session.get(m.Configuration, payload.configuration_id) is None:
+        configuration = session.get(m.Configuration, payload.configuration_id)
+        if configuration is None:
             raise HTTPException(status_code=422, detail="unknown configuration_id")
         parent = session.get(m.Object, payload.parent_object_id)
         child = session.get(m.Object, payload.child_object_id)
@@ -5536,22 +5537,62 @@ def create_v2_app(
             raise HTTPException(status_code=422, detail="unknown parent or child object")
         if payload.parent_object_id == payload.child_object_id:
             raise HTTPException(status_code=422, detail="parent and child must differ")
+        if (
+            parent.project_id != configuration.project_id
+            or child.project_id != configuration.project_id
+        ):
+            raise HTTPException(
+                status_code=422,
+                detail="parent and child must belong to the configuration project",
+            )
         if not math.isfinite(payload.quantity) or payload.quantity < 0:
             raise HTTPException(status_code=422, detail="quantity must be finite and nonnegative")
         unit = payload.unit.strip()
         if not unit:
             raise HTTPException(status_code=422, detail="unit is required")
+        serial_number = (payload.serial_number or "").strip() or None
+        duplicate = select(m.BomItem.id).where(
+            m.BomItem.configuration_id == configuration.id,
+            m.BomItem.parent_object_id == parent.id,
+            m.BomItem.child_object_id == child.id,
+            m.BomItem.status == "active",
+        )
+        if serial_number is None:
+            duplicate = duplicate.where(m.BomItem.serial_number.is_(None))
+        else:
+            duplicate = duplicate.where(m.BomItem.serial_number == serial_number)
+        if session.scalar(duplicate.limit(1)) is not None:
+            raise HTTPException(status_code=409, detail="BOM item already exists")
+        edges = session.execute(
+            select(m.BomItem.parent_object_id, m.BomItem.child_object_id).where(
+                m.BomItem.configuration_id == configuration.id,
+                m.BomItem.status == "active",
+            )
+        ).all()
+        adjacency: dict[str, list[str]] = {}
+        for parent_id, child_id in edges:
+            adjacency.setdefault(parent_id, []).append(child_id)
+        pending = [child.id]
+        visited = {child.id}
+        while pending:
+            node = pending.pop()
+            if node == parent.id:
+                raise HTTPException(status_code=422, detail="BOM would create a cycle")
+            for next_id in adjacency.get(node, []):
+                if next_id not in visited:
+                    visited.add(next_id)
+                    pending.append(next_id)
         item_id = payload.id or "BOM-" + uuid4().hex[:12]
         if session.get(m.BomItem, item_id) is not None:
             raise HTTPException(status_code=409, detail="BOM item ID already exists")
         item = m.BomItem(
             id=item_id,
-            configuration_id=payload.configuration_id,
+            configuration_id=configuration.id,
             parent_object_id=parent.id,
             child_object_id=child.id,
             quantity=payload.quantity,
             unit=unit,
-            serial_number=payload.serial_number,
+            serial_number=serial_number,
             status="active",
         )
         session.add(item)

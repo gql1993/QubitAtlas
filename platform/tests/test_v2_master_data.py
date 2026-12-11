@@ -7,7 +7,7 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 
 from app.v2.api import create_v2_app
-from app.v2.models import Base, DependencyEdge, Requirement
+from app.v2.models import Base, DependencyEdge, Object as ObjectModel, Project, Requirement
 from app.v2.seed import seed_golden_cases
 
 
@@ -189,6 +189,58 @@ def test_configuration_and_bom(tmp_path):
         },
     )
     assert invalid.status_code == 422
+
+
+def test_bom_duplicate_project_and_cycle_validation(tmp_path):
+    client = _client(tmp_path)
+    created = client.post(
+        "/v1/configurations",
+        json={
+            "id": "CFG-BOM-001",
+            "project_id": "PRJ-SQ01",
+            "name": "BOM 校验配置",
+            "state": "design",
+        },
+    )
+    assert created.status_code == 201, created.text
+    item = {
+        "configuration_id": "CFG-BOM-001",
+        "parent_object_id": "OBJ-CHIP",
+        "child_object_id": "OBJ-Q1",
+        "quantity": 1,
+        "unit": "ea",
+    }
+    assert client.post("/v1/bom-items", json=item).status_code == 201
+    assert client.post("/v1/bom-items", json=item).status_code == 409
+    assert client.post(
+        "/v1/bom-items", json={**item, "serial_number": "Q1-002"}
+    ).status_code == 201
+
+    cycle = {
+        **item,
+        "parent_object_id": "OBJ-Q1",
+        "child_object_id": "OBJ-CHIP",
+    }
+    assert client.post("/v1/bom-items", json=cycle).status_code == 422
+
+    with client.app.state.sessions() as session:
+        session.add(Project(id="PRJ-OTHER", code="PRJ-OTHER", name="其他项目"))
+        session.add(
+            ObjectModel(
+                id="OBJ-OTHER",
+                project_id="PRJ-OTHER",
+                parent_id=None,
+                level=0,
+                kind="器件",
+                name="其他项目器件",
+                configuration_id="CFG-SQ01-DESIGN",
+                lifecycle_status="draft",
+            )
+        )
+        session.commit()
+
+    mismatch = {**item, "child_object_id": "OBJ-OTHER"}
+    assert client.post("/v1/bom-items", json=mismatch).status_code == 422
 
 
 def test_object_definition_and_instance(tmp_path):
