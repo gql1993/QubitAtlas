@@ -81,7 +81,7 @@ python -m uvicorn app.v2.main:app --host 127.0.0.1 --port 8766
 
 `seed_v2_demo.py` 可重复执行：数据库已有工程对象时会跳过导入。
 
-当前完整测试集为 **95 项通过**：原有 14 项 MVP 测试、5 项黄金案例/影响结构测试、4 项迁移与审计不可变测试、68 项 `/v1` API/UI/解析/差异/DRC/CAD/主数据测试、3 项内容寻址存储测试、1 项 PostgreSQL DDL 编译测试。现有 `data/platform.sqlite3` 的迁移副本已验证：22 个对象、22 个对象修订、12 个端口、6 条连接、6 个模型合同、5 条交付边、4 张图纸、2 个候选修订、2 个文件均进入目标表；16 张旧表仍以 `legacy_*` 保留。`0003` 校验通过后，删除 `legacy_*` 仍需单独审批，不在自动迁移中执行。
+当前完整测试集为 **98 项通过**：原有 14 项 MVP 测试、5 项黄金案例/影响结构测试、4 项迁移与审计不可变测试、68 项 `/v1` API/UI/解析/差异/DRC/CAD/主数据测试、3 项内容寻址存储测试、3 项数据库备份/恢复测试、1 项 PostgreSQL DDL 编译测试。现有 `data/platform.sqlite3` 的迁移副本已验证：22 个对象、22 个对象修订、12 个端口、6 条连接、6 个模型合同、5 条交付边、4 张图纸、2 个候选修订、2 个文件均进入目标表；16 张旧表仍以 `legacy_*` 保留。`0003` 校验通过后，删除 `legacy_*` 仍需单独审批，不在自动迁移中执行。
 
 `/v1` API 当前端点：
 
@@ -281,6 +281,16 @@ Copy-Item .env.example .env
 - `ci_local.ps1` 依次运行 pytest、JavaScript 语法检查、CI YAML 校验、浏览器 E2E（可跳过）和可选的 PostgreSQL 演练。脚本执行需符合单位 PowerShell 执行策略。
 
 worker 轮询 queued 作业：仿真作业调用内置执行端点；CAD 作业在未配置许可适配器时明确标记阻塞，不伪造 PDF。100 MiB 脚本以 1 MiB 分块流式写入并按 SHA-256 回读校验。
+
+数据库备份与恢复（SQLite 使用在线备份 API，PostgreSQL 需要 `pg_dump`/`pg_restore`）：
+
+```powershell
+python scripts/backup_v2.py backup --out backups/2026-12-11 --include-data
+python scripts/backup_v2.py restore --manifest backups/2026-12-11/manifest.json `
+  --database-url sqlite:///restored/platform_v2.sqlite3
+```
+
+备份目录包含 `manifest.json`（URL 脱敏、SHA-256、大小、Alembic 版本）、数据库副本，以及可选的 `data/` 文件库。恢复前校验 SHA-256；目标已存在时需显式 `--force`。PostgreSQL 恢复会清理目标库，脚本强制要求 `--force`。
 
 下一阶段以[指标要求](../超导量子工程设计与仿真平台-指标要求.md)和[系统架构设计](../超导量子工程设计与仿真平台-系统架构设计.md)为验收基础，优先补足真实 SQ-01 交付核验、测次格式解析与模型校准、接口合同、影响分析和正式签认发布。
 

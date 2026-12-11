@@ -8,6 +8,7 @@
 # Local runtime data, caches and environments.
 platform/data/*
 !platform/data/.gitkeep
+platform/backups/
 platform/tmp/
 **/__pycache__/
 **/*.py[cod]
