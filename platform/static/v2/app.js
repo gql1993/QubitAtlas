@@ -10,6 +10,8 @@
     drawings: [],
     deliveries: [],
     simulations: [],
+    benchmarks: [],
+    benchmarkResults: {},
     measurements: [],
     samples: [],
     parameters: [],
@@ -23,6 +25,7 @@
     selectedDrawing: null,
     selectedDelivery: null,
     selectedSimulation: null,
+    selectedBenchmark: null,
     selectedMeasurement: null,
     selectedParameter: null,
     selectedRequirement: null,
@@ -49,7 +52,7 @@
 
   // Monotonic render tokens: an in-flight fetch must not repaint the detail
   // panel after a newer selection (or after the user started editing it).
-  const renderSeq = { requirement: 0, configuration: 0, definition: 0, change: 0, simulation: 0, delivery: 0, port: 0, parameter: 0 };
+  const renderSeq = { requirement: 0, configuration: 0, definition: 0, change: 0, simulation: 0, delivery: 0, port: 0, parameter: 0, benchmark: 0 };
 
   let toastTimer;
   function toast(message, isError = false) {
@@ -120,6 +123,7 @@
       if (state.view === 'drawings') await loadDrawings();
       if (state.view === 'deliveries') await loadDeliveries();
       if (state.view === 'simulations') await loadSimulations();
+      if (state.view === 'benchmarks') await loadBenchmarks();
       if (state.view === 'measurements') await loadMeasurements();
       if (state.view === 'parameters') await loadParameters();
       if (state.view === 'master') await loadMaster();
@@ -977,6 +981,153 @@
     }
   }
 
+  async function loadBenchmarks() {
+    const data = await api(`/benchmark-cases?project_id=${encodeURIComponent(state.project)}`);
+    state.benchmarks = data.items || [];
+    $('benchmark-count').textContent = `${state.benchmarks.length} 个`;
+    if (!state.benchmarks.some((item) => item.id === state.selectedBenchmark)) {
+      state.selectedBenchmark = state.benchmarks[0]?.id || null;
+    }
+    $('benchmark-list').innerHTML = state.benchmarks.length
+      ? state.benchmarks.map((item) => `
+        <button type="button" class="item ${state.selectedBenchmark === item.id ? 'selected' : ''}" data-benchmark="${esc(item.id)}">
+          <strong>${esc(item.name)}</strong>
+          <small>${esc(item.model_kind)} · ${esc(item.status)} · ${esc(item.id)}</small>
+        </button>`).join('')
+      : '<p class="empty">暂无基准算例。</p>';
+    if (state.selectedBenchmark) {
+      await showBenchmark(state.selectedBenchmark);
+    } else {
+      $('benchmark-detail').innerHTML = '<p class="muted">选择算例查看参考值、容差与复算偏差。</p>';
+    }
+  }
+
+  async function showBenchmark(id) {
+    state.selectedBenchmark = id;
+    const seq = ++renderSeq.benchmark;
+    document.querySelectorAll('[data-benchmark]').forEach((node) => {
+      node.classList.toggle('selected', node.dataset.benchmark === id);
+    });
+    try {
+      const item = await api(`/benchmark-cases/${encodeURIComponent(id)}`);
+      if (seq !== renderSeq.benchmark) return;
+      const parts = [];
+      parts.push(`<div class="row"><strong>${esc(item.name)}</strong><span class="badge ${item.status === 'approved' ? 'green' : 'orange'}">${esc(item.status)}</span></div>`);
+      parts.push(`<div class="row"><span>对象 / 模型</span><span>${esc(item.object_id)} · ${esc(item.model_kind)}</span></div>`);
+      parts.push(`<h3>输入</h3><pre>${esc(JSON.stringify(item.inputs || {}, null, 2))}</pre>`);
+      parts.push(`<h3>参考输出</h3><pre>${esc(JSON.stringify(item.reference_outputs || {}, null, 2))}</pre>`);
+      parts.push(`<h3>容差</h3><pre>${esc(JSON.stringify(item.tolerance || {}, null, 2))}</pre>`);
+      if (item.status === 'draft') {
+        parts.push(`<div class="actions"><button type="button" class="primary" data-action="approve-benchmark" data-case="${esc(id)}">批准基准</button></div>`);
+      }
+      if (item.status === 'approved') {
+        parts.push(`
+          <h3>复算</h3>
+          <form class="form" data-action="run-benchmark" data-case="${esc(id)}">
+            <div class="field"><label>既有仿真运行 ID（可选）</label><input name="simulation_run_id" maxlength="80"></div>
+            <div class="actions"><button type="submit" class="primary">运行并计算偏差</button></div>
+          </form>`);
+      }
+      const result = state.benchmarkResults[id];
+      if (result) {
+        parts.push(`<h3>最近复算</h3>`);
+        parts.push(`<div class="row"><span>结论</span><span class="badge ${result.passed ? 'green' : 'red'}">${result.passed ? '通过' : '未通过'}</span></div>`);
+        Object.entries(result.deviations || {}).forEach(([key, value]) => {
+          parts.push(`<div class="row"><span>${esc(key)}</span><span>参考 ${esc(value.reference)} · 复算 ${esc(value.actual)} · 相对偏差 ${esc((value.relative_deviation * 100).toFixed(4))}% · 容差 ${esc((value.tolerance * 100).toFixed(4))}%</span></div>`);
+        });
+      }
+      $('benchmark-detail').innerHTML = parts.join('');
+    } catch (error) {
+      if (seq !== renderSeq.benchmark) return;
+      $('benchmark-detail').innerHTML = `<p class="empty">${esc(error.message)}</p>`;
+      toast(error.message, true);
+    }
+  }
+
+  async function showNewBenchmarkForm() {
+    await ensureObjects();
+    const inputs = JSON.stringify(SIM_DEFAULTS.transmon, null, 2);
+    $('new-benchmark-form').innerHTML = `
+      <form class="form" id="create-benchmark-form">
+        <div class="field"><label>名称 *</label><input name="name" required maxlength="200"></div>
+        <div class="field"><label>对象</label><select name="object_id">${objectOptions()}</select></div>
+        <div class="field"><label>模型</label><select name="kind">
+          <option value="transmon">固定 EJ Transmon（scqubits）</option>
+          <option value="rabi">两能级 Rabi（QuTiP）</option>
+        </select></div>
+        <div class="field"><label>输入 JSON</label><textarea name="inputs">${esc(inputs)}</textarea></div>
+        <div class="field"><label>参考输出 JSON *</label><textarea name="reference_outputs" placeholder='{"f01_GHz": 5.0}'></textarea></div>
+        <div class="field"><label>容差 JSON *</label><textarea name="tolerance" placeholder='{"f01_GHz": 0.01}'></textarea></div>
+        <div class="actions"><button type="submit" class="primary">创建基准</button><button type="button" data-cancel-benchmark>取消</button></div>
+      </form>`;
+    const form = $('create-benchmark-form');
+    form.elements.kind.addEventListener('change', () => {
+      form.elements.inputs.value = JSON.stringify(
+        SIM_DEFAULTS[form.elements.kind.value] || {}, null, 2
+      );
+    });
+  }
+
+  async function handleBenchmarkSubmit(event) {
+    const form = event.target;
+    const action = form.dataset.action || form.id;
+    if (!['create-benchmark-form', 'run-benchmark'].includes(action)) return;
+    event.preventDefault();
+    const submit = form.querySelector('[type="submit"]');
+    if (submit) submit.disabled = true;
+    try {
+      if (action === 'create-benchmark-form') {
+        let inputs, referenceOutputs, tolerance;
+        try {
+          inputs = JSON.parse(form.elements.inputs.value || '{}');
+          referenceOutputs = JSON.parse(form.elements.reference_outputs.value || '{}');
+          tolerance = JSON.parse(form.elements.tolerance.value || '{}');
+        } catch {
+          throw new Error('输入、参考输出与容差必须是合法 JSON');
+        }
+        const created = await apiPost('/benchmark-cases', {
+          project_id: state.project,
+          object_id: form.elements.object_id.value,
+          name: form.elements.name.value,
+          model_kind: form.elements.kind.value,
+          inputs,
+          reference_outputs: referenceOutputs,
+          tolerance
+        });
+        $('new-benchmark-form').innerHTML = '';
+        state.selectedBenchmark = created.id;
+        await loadBenchmarks();
+        toast('基准算例已创建。');
+      } else if (action === 'run-benchmark') {
+        const payload = {};
+        const runId = (form.elements.simulation_run_id.value || '').trim();
+        if (runId) payload.simulation_run_id = runId;
+        const result = await apiPost(
+          `/benchmark-cases/${encodeURIComponent(form.dataset.case)}/run`,
+          payload
+        );
+        state.benchmarkResults[form.dataset.case] = result;
+        await loadBenchmarks();
+        toast(result.passed ? '基准复算通过。' : '基准复算未通过。');
+      }
+    } catch (error) {
+      if (submit) submit.disabled = false;
+      toast(error.message, true);
+    }
+  }
+
+  async function handleBenchmarkClick(event) {
+    const button = event.target.closest('[data-action="approve-benchmark"]');
+    if (!button) return;
+    try {
+      await apiPost(`/benchmark-cases/${encodeURIComponent(button.dataset.case)}/approve`);
+      await loadBenchmarks();
+      toast('基准算例已批准。');
+    } catch (error) {
+      toast(error.message, true);
+    }
+  }
+
   async function loadMeasurements() {
     const [samples, measurements] = await Promise.all([
       api(`/samples?project_id=${encodeURIComponent(state.project)}`),
@@ -1758,6 +1909,24 @@
     if (event.target.closest('[data-cancel-impact]')) $('new-change-form').innerHTML = '';
   });
   $('change-detail').addEventListener('submit', handleImpactSubmit);
+  document.getElementById('benchmark-list').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-benchmark]');
+    if (button) showBenchmark(button.dataset.benchmark);
+  });
+  $('new-benchmark').addEventListener('click', () => {
+    if ($('new-benchmark-form').innerHTML.trim()) {
+      $('new-benchmark-form').innerHTML = '';
+    } else {
+      showNewBenchmarkForm();
+    }
+  });
+  $('new-benchmark-form').addEventListener('submit', handleBenchmarkSubmit);
+  $('new-benchmark-form').addEventListener('click', (event) => {
+    if (event.target.closest('[data-cancel-benchmark]')) $('new-benchmark-form').innerHTML = '';
+  });
+  $('benchmark-detail').addEventListener('submit', handleBenchmarkSubmit);
+  $('benchmark-detail').addEventListener('click', handleBenchmarkClick);
+
   document.getElementById('parameter-list').addEventListener('click', (event) => {
     const button = event.target.closest('[data-parameter]');
     if (button) showParameter(button.dataset.parameter);

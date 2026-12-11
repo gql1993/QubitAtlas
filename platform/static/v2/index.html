@@ -31,6 +31,7 @@
     <button type="button" data-view="drawings">图纸</button>
     <button type="button" data-view="deliveries">设计交付</button>
     <button type="button" data-view="simulations">仿真</button>
+    <button type="button" data-view="benchmarks">基准</button>
     <button type="button" data-view="measurements">测次</button>
     <button type="button" data-view="parameters">参数</button>
     <button type="button" data-view="master">需求与BOM</button>
@@ -120,6 +121,23 @@
         <section class="panel">
           <div class="panel-head"><h2>运行详情</h2></div>
           <div id="simulation-detail" class="trace"><p class="muted">选择运行查看输入、结果与求解器版本。</p></div>
+        </section>
+      </div>
+    </section>
+
+    <section id="view-benchmarks" class="view" hidden>
+      <div class="split">
+        <section class="panel">
+          <div class="panel-head">
+            <h2>基准算例</h2>
+            <div class="head-actions"><span id="benchmark-count" class="muted"></span><button type="button" id="new-benchmark" class="primary">＋ 新增</button></div>
+          </div>
+          <div id="new-benchmark-form"></div>
+          <div id="benchmark-list" class="list"></div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>基准详情与复算</h2></div>
+          <div id="benchmark-detail" class="trace"><p class="muted">选择算例查看参考值、容差与复算偏差。</p></div>
         </section>
       </div>
     </section>

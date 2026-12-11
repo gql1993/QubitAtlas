@@ -328,6 +328,45 @@ def main() -> None:
                 assert "scqubits" in simulation_text, simulation_text
                 assert "f01_GHz" in simulation_text, simulation_text
 
+                page.click('[data-view="benchmarks"]')
+                page.wait_for_selector("#new-benchmark")
+                page.click("#new-benchmark")
+                page.wait_for_selector("#create-benchmark-form")
+                page.fill(
+                    '#create-benchmark-form input[name="name"]',
+                    "E2E 单比特基准",
+                )
+                page.select_option(
+                    '#create-benchmark-form select[name="object_id"]', "OBJ-Q1"
+                )
+                page.fill(
+                    '#create-benchmark-form textarea[name="reference_outputs"]',
+                    '{"f01_GHz": 5.0}',
+                )
+                page.fill(
+                    '#create-benchmark-form textarea[name="tolerance"]',
+                    '{"f01_GHz": 0.5}',
+                )
+                page.click('#create-benchmark-form button[type="submit"]')
+                page.wait_for_function(
+                    "document.getElementById('benchmark-detail').textContent.includes('E2E 单比特基准')"
+                )
+                page.wait_for_selector(
+                    '#benchmark-detail button[data-action="approve-benchmark"]'
+                )
+                page.click(
+                    '#benchmark-detail button[data-action="approve-benchmark"]'
+                )
+                page.wait_for_selector(
+                    '#benchmark-detail form[data-action="run-benchmark"]'
+                )
+                page.click(
+                    '#benchmark-detail form[data-action="run-benchmark"] button[type="submit"]'
+                )
+                page.wait_for_function(
+                    "document.getElementById('benchmark-detail').textContent.includes('相对偏差')"
+                )
+
                 page.click('[data-view="measurements"]')
                 page.wait_for_selector("[data-measurement]")
                 page.locator("[data-measurement]").first.click()
