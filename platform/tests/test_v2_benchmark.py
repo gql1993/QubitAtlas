@@ -58,6 +58,27 @@ def _case(client, reference, tolerance):
     )
 
 
+def test_seeded_reference_benchmarks_meet_tolerance(tmp_path):
+    client = _client(tmp_path)
+    cases = client.get(
+        "/v1/benchmark-cases", params={"project_id": "PRJ-SQ01"}
+    ).json()["items"]
+    assert {case["id"] for case in cases} == {
+        "BMK-TRANSMON-A",
+        "BMK-TRANSMON-B",
+        "BMK-RABI-001",
+    }
+    for case in cases:
+        result = client.post(
+            f"/v1/benchmark-cases/{case['id']}/run", json={}
+        )
+        assert result.status_code == 201, result.text
+        body = result.json()
+        assert body["passed"] is True, (case["id"], body)
+        for deviation in body["deviations"].values():
+            assert deviation["relative_deviation"] <= deviation["tolerance"]
+
+
 def test_benchmark_pass_fail_and_approval(tmp_path):
     client = _client(tmp_path)
     run = _transmon_run(client)

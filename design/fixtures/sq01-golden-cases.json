@@ -160,6 +160,46 @@
       {"entity_type": "simulation_run", "entity_id": "SIM-Q1-001", "revision_id": null}
     ]
   },
+  "benchmark_cases": [
+    {
+      "id": "BMK-TRANSMON-A",
+      "name": "Transmon 基准 A（EJ 15 GHz）",
+      "object_id": "OBJ-Q1",
+      "model_kind": "transmon",
+      "inputs": {"EJ_GHz": 15.0, "EC_GHz": 0.25, "ng": 0.0, "ncut": 30, "levels": 4},
+      "reference_outputs": {
+        "f01_GHz": 5.214163573423839,
+        "f12_GHz": 4.931228142722279,
+        "anharmonicity_MHz": -282.9354307015599
+      },
+      "tolerance": {"f01_GHz": 0.01, "f12_GHz": 0.01, "anharmonicity_MHz": 0.01},
+      "status": "approved"
+    },
+    {
+      "id": "BMK-TRANSMON-B",
+      "name": "Transmon 基准 B（EJ 20 GHz, ng 0.25）",
+      "object_id": "OBJ-Q1",
+      "model_kind": "transmon",
+      "inputs": {"EJ_GHz": 20.0, "EC_GHz": 0.3, "ng": 0.25, "ncut": 40, "levels": 4},
+      "reference_outputs": {
+        "f01_GHz": 6.613448457663086,
+        "f12_GHz": 6.27657085022717,
+        "anharmonicity_MHz": -336.8776074359161
+      },
+      "tolerance": {"f01_GHz": 0.01, "f12_GHz": 0.01, "anharmonicity_MHz": 0.01},
+      "status": "approved"
+    },
+    {
+      "id": "BMK-RABI-001",
+      "name": "Rabi 基准（25 MHz, 100 ns）",
+      "object_id": "OBJ-Q1",
+      "model_kind": "rabi",
+      "inputs": {"drive_MHz": 25.0, "detuning_MHz": 0.0, "duration_ns": 100.0, "points": 201},
+      "reference_outputs": {"p_excited_peak": 1.0, "p_excited_final": 1.0},
+      "tolerance": {"p_excited_peak": 0.01, "p_excited_final": 0.01},
+      "status": "approved"
+    }
+  ],
   "cases": [
     {
       "id": "G1",

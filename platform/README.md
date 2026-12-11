@@ -49,7 +49,7 @@ python -m pytest -q
 - `app/v2/models.py`：56 张目标表的 SQLAlchemy 2.0 模型，兼容 SQLite 开发库和 PostgreSQL。
 - `app/v2/impact.py`：基于有类型依赖边和字段范围的变更影响引擎。
 - `app/v2/api.py`：最小 `/v1` API，提供变更单创建、影响计算、影响查询和对象追溯。
-- `app/v2/seed.py`：把 `design/fixtures/sq01-golden-cases.json` 装入目标库。
+- `app/v2/seed.py`：把 `design/fixtures/sq01-golden-cases.json` 装入目标库，包含 3 个已批准的 scqubits/QuTiP 基准算例（偏差容差 1%）。
 - `migrations/0001_target_schema`：把现有 MVP 表重命名为 `legacy_*`，创建 56 张目标表；`downgrade base` 可恢复旧表。
 - `migrations/0002_backfill_legacy`：把对象、端口、连接、模型交付、图纸、候选修订、样品和测次回填到目标表。
 - `migrations/0003_verify_backfill`：校验旧数据未丢失、对象有当前修订、文件摘要存在、测次不引用未核验图纸。
@@ -81,7 +81,7 @@ python -m uvicorn app.v2.main:app --host 127.0.0.1 --port 8766
 
 `seed_v2_demo.py` 可重复执行：数据库已有工程对象时会跳过导入。
 
-当前完整测试集为 **99 项通过**：原有 14 项 MVP 测试、5 项黄金案例/影响结构测试、4 项迁移与审计不可变测试、69 项 `/v1` API/UI/解析/差异/DRC/CAD/主数据测试、3 项内容寻址存储测试、3 项数据库备份/恢复测试、1 项 PostgreSQL DDL 编译测试。现有 `data/platform.sqlite3` 的迁移副本已验证：22 个对象、22 个对象修订、12 个端口、6 条连接、6 个模型合同、5 条交付边、4 张图纸、2 个候选修订、2 个文件均进入目标表；16 张旧表仍以 `legacy_*` 保留。`0003` 校验通过后，删除 `legacy_*` 仍需单独审批，不在自动迁移中执行。
+当前完整测试集为 **100 项通过**：原有 14 项 MVP 测试、5 项黄金案例/影响结构测试、4 项迁移与审计不可变测试、70 项 `/v1` API/UI/解析/差异/DRC/CAD/主数据测试、3 项内容寻址存储测试、3 项数据库备份/恢复测试、1 项 PostgreSQL DDL 编译测试。现有 `data/platform.sqlite3` 的迁移副本已验证：22 个对象、22 个对象修订、12 个端口、6 条连接、6 个模型合同、5 条交付边、4 张图纸、2 个候选修订、2 个文件均进入目标表；16 张旧表仍以 `legacy_*` 保留。`0003` 校验通过后，删除 `legacy_*` 仍需单独审批，不在自动迁移中执行。
 
 `/v1` API 当前端点：
 

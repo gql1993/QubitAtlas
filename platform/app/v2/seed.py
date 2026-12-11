@@ -411,6 +411,25 @@ def seed_golden_cases(
             )
         )
 
+    # Reference benchmark cases (approved solver regression baselines).
+    for item in data.get("benchmark_cases", []):
+        approved = item.get("status", "draft") == "approved"
+        session.add(
+            m.BenchmarkCase(
+                id=item["id"],
+                project_id=project["id"],
+                name=item["name"],
+                object_id=item["object_id"],
+                model_kind=item["model_kind"],
+                inputs=item.get("inputs", {}),
+                reference_outputs=item.get("reference_outputs", {}),
+                tolerance=item.get("tolerance", {}),
+                status=item.get("status", "draft"),
+                approved_by=SYSTEM_USER if approved else None,
+                approved_at=DEFAULT_MEASURED_AT if approved else None,
+            )
+        )
+
     # Baseline and items.
     baseline = data.get("baseline")
     if baseline:
