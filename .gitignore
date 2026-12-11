@@ -15,6 +15,10 @@ platform/tmp/
 **/.venv/
 *.log
 
+# Local environment files (keep .env.example tracked).
+.env
+**/.env
+
 # Local editor / OS files.
 .DS_Store
 Thumbs.db
