@@ -731,6 +731,15 @@
     }
   }
 
+  function isPreviewableDrawing(item) {
+    const filename = (item.preview_filename || '').toLowerCase();
+    return Boolean(item.preview_revision_id) && (
+      filename.endsWith('.dxf') || filename.endsWith('.pdf')
+      || filename.endsWith('.png') || filename.endsWith('.jpg')
+      || filename.endsWith('.jpeg')
+    );
+  }
+
   async function loadDrawings() {
     const data = await api(`/drawings?project_id=${encodeURIComponent(state.project)}`);
     state.drawings = data.items || [];
@@ -745,15 +754,15 @@
 
     const gallery = $('drawing-gallery');
     if (!gallery) return;
-    gallery.innerHTML = state.drawings.map((item) => {
+    const galleryItems = state.drawings.slice().sort((a, b) => {
+      const left = isPreviewableDrawing(a) ? 0 : 1;
+      const right = isPreviewableDrawing(b) ? 0 : 1;
+      return left - right || a.number.localeCompare(b.number);
+    });
+    gallery.innerHTML = galleryItems.map((item) => {
       const filename = (item.preview_filename || '').toLowerCase();
       const revision = item.preview_revision_id;
-      const previewable = revision && (
-        filename.endsWith('.dxf') || filename.endsWith('.pdf')
-        || filename.endsWith('.png') || filename.endsWith('.jpg')
-        || filename.endsWith('.jpeg')
-      );
-      const thumb = previewable
+      const thumb = isPreviewableDrawing(item)
         ? `<img src="/v1/drawings/${encodeURIComponent(item.id)}/revisions/${encodeURIComponent(revision)}/preview" alt="${esc(item.title)} 预览" loading="lazy">`
         : `<span class="ext">${esc((filename.split('.').pop() || 'FILE').toUpperCase())}</span>`;
       return `<button type="button" class="drawing-card ${state.selectedDrawing === item.id ? 'selected' : ''}" data-drawing="${esc(item.id)}">
@@ -764,14 +773,8 @@
     }).join('');
 
     if (!state.selectedDrawing) {
-      const preferred = state.drawings.find((item) => {
-        const name = (item.preview_filename || '').toLowerCase();
-        return item.preview_revision_id && (
-          name.endsWith('.dxf') || name.endsWith('.pdf')
-          || name.endsWith('.png') || name.endsWith('.jpg')
-          || name.endsWith('.jpeg')
-        );
-      }) || state.drawings[0];
+      const preferred = galleryItems.find(isPreviewableDrawing)
+        || state.drawings[0];
       state.selectedDrawing = preferred?.id || null;
     }
     if (state.selectedDrawing) {
