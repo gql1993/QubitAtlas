@@ -81,13 +81,15 @@ python -m uvicorn app.v2.main:app --host 127.0.0.1 --port 8766
 
 `seed_v2_demo.py` 可重复执行：数据库已有工程对象时会跳过导入。
 
-当前完整测试集为 **103 项通过**：原有 14 项 MVP 测试、5 项黄金案例/影响结构测试、5 项迁移与审计不可变测试、72 项 `/v1` API/UI/解析/差异/DRC/CAD/主数据测试、3 项内容寻址存储测试、3 项数据库备份/恢复测试、1 项 PostgreSQL DDL 编译测试。现有 `data/platform.sqlite3` 的迁移副本已验证：22 个对象、22 个对象修订、12 个端口、6 条连接、6 个模型合同、5 条交付边、4 张图纸、2 个候选修订、2 个文件均进入目标表；16 张旧表仍以 `legacy_*` 保留。`0003` 校验通过后，删除 `legacy_*` 仍需单独审批，不在自动迁移中执行。
+当前完整测试集为 **107 项通过**：原有 14 项 MVP 测试、5 项黄金案例/影响结构测试、5 项迁移与审计不可变测试、76 项 `/v1` API/UI/解析/差异/DRC/CAD/主数据/登录测试、3 项内容寻址存储测试、3 项数据库备份/恢复测试、1 项 PostgreSQL DDL 编译测试。现有 `data/platform.sqlite3` 的迁移副本已验证：22 个对象、22 个对象修订、12 个端口、6 条连接、6 个模型合同、5 条交付边、4 张图纸、2 个候选修订、2 个文件均进入目标表；16 张旧表仍以 `legacy_*` 保留。`0003` 校验通过后，删除 `legacy_*` 仍需单独审批，不在自动迁移中执行。
 
 `/v1` API 当前端点：
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | `GET` | `/v1/health` | 健康检查 |
+| `POST` | `/v1/auth/login` | 本地用户/LDAP 登录并签发短期 token |
+| `GET` | `/v1/auth/me` | 当前 principal 与角色 |
 | `GET` | `/v1/projects` | 项目列表（含对象/图纸/需求/配置数量） |
 | `GET` | `/v1/projects/{id}` | 项目详情 |
 | `GET` | `/v1/objects` | 按项目/父对象/层级查询工程对象 |
@@ -240,17 +242,42 @@ $env:PLATFORM_CAD_TIMEOUT_SECONDS = "600"
 
 ### 认证、RBAC 与审计
 
-首版使用 bearer token + 角色门禁；生产可替换为单位 AD/LDAP/SSO 的组映射。
+支持静态服务 token、本地用户名/密码登录、LDAP/AD 组映射三种身份来源，统一签发短期 bearer token。工作台顶栏“登录”按钮可直接登录；服务账号仍可使用静态 token。
+
+本地用户：
 
 ```powershell
 $env:PLATFORM_V2_AUTH_REQUIRED = "1"
+$env:PLATFORM_V2_TOKEN_SECRET = "replace-with-random-secret"
+$env:PLATFORM_V2_TOKEN_TTL_SECONDS = "3600"
+python scripts/hash_password.py    # 生成 PBKDF2 哈希
+$env:PLATFORM_V2_USERS = '{"alice":{"principal_id":"USR-ALICE","roles":["reviewer"],"password_hash":"pbkdf2_sha256$..."}}'
+```
+
+`POST /v1/auth/login` 校验用户名/密码并返回 `access_token`；`GET /v1/auth/me` 返回当前 principal 与角色。首次登录会自动登记 `principals`（`source=local`）。
+
+LDAP/AD（需要 `ldap3`，已列入 requirements）：
+
+```powershell
+$env:PLATFORM_V2_LDAP_URL = "ldaps://dc.example.org"
+$env:PLATFORM_V2_LDAP_USER_TEMPLATE = "{username}@example.org"
+$env:PLATFORM_V2_LDAP_ROLE_ATTR = "memberOf"
+$env:PLATFORM_V2_LDAP_ROLE_MAP = '{"CN=Quantum-Reviewers,OU=Groups,DC=example,DC=org":["reviewer"],"CN=Quantum-Architects,OU=Groups,DC=example,DC=org":["architect"]}'
+$env:PLATFORM_V2_LDAP_PRINCIPAL_ATTR = "sAMAccountName"
+$env:PLATFORM_V2_LDAP_START_TLS = "0"
+```
+
+目录组按完整 DN、`CN=...` 或 CN 名称映射到平台角色；登录 principal 自动登记（`source=ldap`）。真实目录联调需要单位提供目录地址、Base DN 与测试账号。
+
+静态服务 token 仍保留：
+
+```powershell
 $env:PLATFORM_V2_TOKENS = '{"reviewer-token":{"principal_id":"USR-REVIEWER","roles":["reviewer"]},"admin-token":{"principal_id":"USR-SYSTEM","roles":["admin"]}}'
 ```
 
-- 未带 token 访问受保护动作返回 `401`；
-- 角色不足返回 `403`；
-- 核验、影响确认、参数裁决、基准批准、标定批准、发布必须具有 `reviewer` 角色；
-- 工具注册必须具有 `admin` 角色；
+- 未带 token 访问受保护动作返回 `401`；角色不足返回 `403`；
+- 核验、影响确认/改判、参数裁决、基准批准、标定批准、发布/撤回必须具有 `reviewer` 角色；
+- 工具注册、超时作业恢复必须具有 `admin` 角色；
 - 认证动作使用 token 对应的 principal 写入 `created_by` / `reviewer` / `approved_by` / `confirmed_by` 和审计事件。
 - `audit_events` 由数据库触发器保护为 append-only，更新和删除会直接失败（迁移 `0007_audit_immutable`）。
 

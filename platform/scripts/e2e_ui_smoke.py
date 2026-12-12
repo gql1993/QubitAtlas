@@ -15,6 +15,7 @@ Run from ``platform/``:
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -27,6 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import gdstk
 
+from app.v2.auth import hash_password
 from app.v2.db import create_engine_for_url, create_schema, make_session_factory
 from app.v2.seed import seed_golden_cases
 
@@ -63,6 +65,26 @@ def main() -> None:
         env = os.environ.copy()
         env["PLATFORM_V2_DATABASE_URL"] = url
         env["PLATFORM_V2_DATA_DIR"] = str(root / "data")
+        env["PLATFORM_V2_AUTH_REQUIRED"] = "1"
+        env["PLATFORM_V2_TOKEN_SECRET"] = "e2e-token-secret"
+        env["PLATFORM_V2_TOKENS"] = "{}"
+        env.pop("PLATFORM_V2_LDAP_URL", None)
+        env["PLATFORM_V2_USERS"] = json.dumps(
+            {
+                "e2e": {
+                    "principal_id": "USR-E2E",
+                    "roles": [
+                        "architect",
+                        "chip_designer",
+                        "sim_engineer",
+                        "test_engineer",
+                        "reviewer",
+                        "admin",
+                    ],
+                    "password_hash": hash_password("e2e-pass"),
+                }
+            }
+        )
         server = subprocess.Popen(
             [
                 sys.executable,
@@ -99,6 +121,22 @@ def main() -> None:
                 )
                 page.goto(f"{BASE}/ui/", wait_until="networkidle")
                 page.wait_for_selector("[data-object]")
+                page.click("#login-toggle")
+                page.fill("#login-username", "e2e")
+                page.fill("#login-password", "wrong-pass")
+                page.click('#login-form button[type="submit"]')
+                page.wait_for_function(
+                    "document.getElementById('toast').textContent.includes('invalid username or password')"
+                )
+                # The deliberate failed login logs one expected 401 resource
+                # error; do not fail the console check on it.
+                console_errors.clear()
+                page.fill("#login-password", "e2e-pass")
+                page.click('#login-form button[type="submit"]')
+                page.wait_for_function(
+                    "document.getElementById('toast').textContent.includes('已登录')"
+                )
+                page.wait_for_timeout(300)
                 page.locator("[data-object]").first.click()
                 page.wait_for_selector("#trace .row")
                 trace_text = page.locator("#trace").inner_text()

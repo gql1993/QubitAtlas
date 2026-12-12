@@ -143,6 +143,13 @@ Authorization: Bearer <token>
 
 ## 2. 端点目录
 
+### 2.0 身份与登录
+
+| 方法 | 路径 | 说明 | 权限 |
+|---|---|---|---|
+| `POST` | `/auth/login` | 本地用户/LDAP 登录，签发短期 bearer token | 匿名 |
+| `GET` | `/auth/me` | 当前 principal 与角色 | 登录用户 |
+
 ### 2.1 项目、对象与追溯
 
 | 方法 | 路径 | 说明 | 权限 |

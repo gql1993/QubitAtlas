@@ -11,9 +11,10 @@
 - 目标模型 56 张表、Alembic 迁移 0001–0008 已落地；SQLite 开发库与 PostgreSQL 16 生成 DDL 均通过测试。
 - `/v1` API 覆盖对象、需求、配置/BOM、端口/连接、模型合同/交付链、图纸全生命周期、设计交付与 DRC、仿真、基准、样品/测次/拟合/标定、影响分析、作业、审计与来源链。
 - V0.2 工作台共 14 个页签，浏览器 E2E 覆盖全部主流程。
-- 当前完整测试集 **103 项通过**；浏览器 E2E 1 条主流程通过。
+- 当前完整测试集 **107 项通过**；浏览器 E2E 1 条主流程通过（含真实登录与 reviewer 门禁）。
 - 已在本机 Windows 上用 EDB PostgreSQL 16.16 便携实例完成 0001→0008 实际迁移、审计触发器和功能冒烟（2026-12-12）。
-- 仍依赖外部条件的验收项：真实 SQ-01 测次数据、授权 CAD 工位、AD/LDAP/SSO、生产 PostgreSQL 容量/高可用验证与 30 天可用性统计。
+- 已实现本地用户名/密码登录、短期签名 token、LDAP/AD 组映射与 principal 自动登记；真实目录联调需单位提供地址与测试账号。
+- 仍依赖外部条件的验收项：真实 SQ-01 测次数据、授权 CAD 工位、真实 AD/LDAP 目录、生产 PostgreSQL 容量/高可用验证与 30 天可用性统计。
 
 ## 2. 工作台页签
 
@@ -56,7 +57,7 @@
 | 单文件 ≥ 100 MiB 上传与摘要校验 | 已实现 | 流式上传；`scripts/upload_100mb_check.py`、`test_v2_storage.py` |
 | 长任务唯一作业号、状态与错误记录 | 已实现 | 作业状态机、幂等键、事件时间线、取消/重试/恢复；`test_v2_jobs.py`、`test_v2_job_driven.py` |
 | 30 天可用性 ≥ 99.5% | 运维指标 | 备份/恢复工具与 CI 就绪；具体统计需生产运行数据 |
-| 发布、撤销、权限与审计 | 已实现 | bearer RBAC、发布/撤回、append-only 审计、审计查询；`test_v2_auth.py`、迁移 0007/0008 |
+| 发布、撤销、权限与审计 | 已实现 | 静态 token + 本地登录/LDAP 组映射、RBAC、发布/撤回、append-only 审计；`test_v2_auth.py`、`test_v2_auth_login.py`、迁移 0007/0008 |
 
 ## 4. 质量证据
 
@@ -77,7 +78,7 @@ python scripts/postgres_rehearsal.py   # 需要 PostgreSQL 与 PLATFORM_POSTGRES
 ## 5. 已知边界
 
 - V0.2 API 与 MVP `app.main` 分开运行（默认 8766）；两者共享内容寻址文件库格式。
-- 认证首版为 bearer token + 角色映射；AD/LDAP/SSO 为外部集成。
+- 认证支持静态服务 token、本地用户登录与 LDAP/AD 目录组映射；OIDC/SSO 可沿用登录接口和角色门禁替换后端，真实目录联调仍属外部条件。
 - 几何权威仍是专业 CAD 工具；平台不参数化生成 GDS，也不伪造正式出图。
 - DRC 优先 KLayout，缺少 KLayout 时仅 `min_area` 可用并明确标记不支持项。
 - 改判、撤回、确认等治理动作在启用认证时需要 reviewer/admin token。

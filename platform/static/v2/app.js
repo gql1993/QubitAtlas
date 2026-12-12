@@ -2842,6 +2842,32 @@
     }
   });
 
+  $('login-toggle').addEventListener('click', () => {
+    $('login-form').hidden = !$('login-form').hidden;
+    if (!$('login-form').hidden) $('login-username').focus();
+  });
+  $('login-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const username = $('login-username').value.trim();
+    const password = $('login-password').value;
+    if (!username || !password) {
+      toast('请输入用户名和密码。', true);
+      return;
+    }
+    try {
+      const data = await apiPost('/auth/login', { username, password });
+      state.token = data.access_token;
+      $('token').value = state.token;
+      localStorage.setItem('v2.token', state.token);
+      $('login-form').hidden = true;
+      $('login-password').value = '';
+      toast(`已登录：${data.principal_id}（${data.roles.join('、') || '无角色'}）`);
+      await refresh();
+    } catch (error) {
+      toast(error.message, true);
+    }
+  });
+
   $('refresh').addEventListener('click', refresh);
   $('project').addEventListener('change', refresh);
   $('token').addEventListener('change', refresh);

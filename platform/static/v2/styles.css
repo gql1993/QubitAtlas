@@ -42,6 +42,9 @@ button, input { font: inherit; }
   border: 1px solid #cbd8e8; border-radius: 7px;
   padding: 7px 9px; min-width: 150px; background: #fff; color: var(--ink);
 }
+.login-panel { display: flex; gap: 8px; flex-basis: 100%; flex-wrap: wrap; align-items: center; }
+.login-panel[hidden] { display: none; }
+.login-panel input { min-width: 140px; }
 button {
   border: 1px solid #cbd7e7; background: #fff; color: #1e4d83;
   border-radius: 7px; padding: 8px 12px; cursor: pointer; font-size: 12px;

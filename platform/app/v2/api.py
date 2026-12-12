@@ -28,7 +28,16 @@ from app.compute import run_rabi, run_transmon
 from app.storage import ArtifactStore, StoredUpload
 
 from . import models as m
-from .auth import Actor, get_actor, require_roles
+from .auth import (
+    Actor,
+    IdentityBackendUnavailable,
+    InvalidCredentials,
+    authenticate,
+    get_actor,
+    issue_token,
+    require_roles,
+    token_ttl_seconds,
+)
 from .cad import (
     CadAdapterUnavailable,
     CadExecutionError,
@@ -172,6 +181,11 @@ class SimpleReviewRequest(BaseModel):
     decision: Literal["accept", "reject"]
     reviewer: str | None = Field(default=None, max_length=80)
     note: str = Field(default="", max_length=2000)
+
+
+class LoginRequest(BaseModel):
+    username: str = Field(min_length=1, max_length=200)
+    password: str = Field(min_length=1, max_length=512)
 
 
 class PortCreate(BaseModel):
@@ -2148,6 +2162,62 @@ def create_v2_app(
     @app.get("/v1/health")
     def health():
         return {"status": "ok", "version": "1.0.0"}
+
+    @app.post("/v1/auth/login")
+    def login(payload: LoginRequest, session: Session = Depends(_db)):
+        username = payload.username.strip()
+        try:
+            actor = authenticate(username, payload.password)
+            token = issue_token(
+                actor.principal_id, actor.roles, source=actor.source
+            )
+        except InvalidCredentials:
+            raise HTTPException(
+                status_code=401,
+                detail="invalid username or password",
+                headers={"WWW-Authenticate": "Bearer"},
+            ) from None
+        except IdentityBackendUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+        principal = session.get(m.Principal, actor.principal_id)
+        if principal is None:
+            conflict = session.scalar(
+                select(m.Principal.id).where(m.Principal.username == username)
+            )
+            if conflict is not None:
+                raise HTTPException(
+                    status_code=409,
+                    detail="username is bound to another principal",
+                )
+            session.add(
+                m.Principal(
+                    id=actor.principal_id,
+                    username=username,
+                    display_name=username,
+                    source=actor.source,
+                    status="active",
+                )
+            )
+            session.commit()
+        elif principal.status != "active":
+            raise HTTPException(status_code=403, detail="principal is not active")
+
+        return {
+            "access_token": token,
+            "token_type": "bearer",
+            "expires_in": token_ttl_seconds(),
+            "principal_id": actor.principal_id,
+            "roles": sorted(actor.roles),
+        }
+
+    @app.get("/v1/auth/me")
+    def auth_me(actor: Actor = Depends(get_actor)):
+        return {
+            "principal_id": actor.principal_id,
+            "roles": sorted(actor.roles),
+            "authenticated": actor.authenticated,
+        }
 
     def _project_payload(session: Session, project: m.Project) -> dict[str, Any]:
         def count(model: Any) -> int:
