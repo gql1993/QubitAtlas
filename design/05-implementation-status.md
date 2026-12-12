@@ -12,7 +12,8 @@
 - `/v1` API 覆盖对象、需求、配置/BOM、端口/连接、模型合同/交付链、图纸全生命周期、设计交付与 DRC、仿真、基准、样品/测次/拟合/标定、影响分析、作业、审计与来源链。
 - V0.2 工作台共 14 个页签，浏览器 E2E 覆盖全部主流程。
 - 当前完整测试集 **103 项通过**；浏览器 E2E 1 条主流程通过。
-- 仍依赖外部条件的验收项：真实 SQ-01 测次数据、授权 CAD 工位、AD/LDAP/SSO、真实 PostgreSQL 实例与 30 天可用性统计。
+- 已在本机 Windows 上用 EDB PostgreSQL 16.16 便携实例完成 0001→0008 实际迁移、审计触发器和功能冒烟（2026-12-12）。
+- 仍依赖外部条件的验收项：真实 SQ-01 测次数据、授权 CAD 工位、AD/LDAP/SSO、生产 PostgreSQL 容量/高可用验证与 30 天可用性统计。
 
 ## 2. 工作台页签
 
@@ -51,7 +52,7 @@
 | 至少 1 组真实 SQ-01 测次 | 外部依赖 | 平台已支持测次/原始文件/条件/拟合/对照；真实数据需现场导入 |
 | 4 类变更输出因果影响清单 | 已实现 | `/change-requests/{id}/impact`；4 个黄金案例测试；影响页 |
 | 已发布结果来源链覆盖率 100% | 已实现 | `/provenance/coverage`、发布前完整性检查；审计页与 `test_v2_api.py` |
-| 500 对象/2,000 关系/10 并发 P95 ≤ 2 s | 开发机验证 | `scripts/load_test_v2.py`；SQLite 参考 P95 见 README，生产 PostgreSQL 压测属外部条件 |
+| 500 对象/2,000 关系/10 并发 P95 ≤ 2 s | 开发机验证 | `scripts/load_test_v2.py`；SQLite 参考 P95 见 README。PostgreSQL 16 已完成迁移与功能冒烟（`postgres_local.py`、`postgres_smoke.py`），生产容量压测仍属外部条件 |
 | 单文件 ≥ 100 MiB 上传与摘要校验 | 已实现 | 流式上传；`scripts/upload_100mb_check.py`、`test_v2_storage.py` |
 | 长任务唯一作业号、状态与错误记录 | 已实现 | 作业状态机、幂等键、事件时间线、取消/重试/恢复；`test_v2_jobs.py`、`test_v2_job_driven.py` |
 | 30 天可用性 ≥ 99.5% | 运维指标 | 备份/恢复工具与 CI 就绪；具体统计需生产运行数据 |
@@ -70,6 +71,7 @@ python scripts/postgres_rehearsal.py   # 需要 PostgreSQL 与 PLATFORM_POSTGRES
 - 迁移：空库升级、旧库 `legacy_*` 保留与回填、0008 升降级、PostgreSQL DDL 编译。
 - 审计：`audit_events` 由数据库触发器保护为 append-only。
 - 备份：SQLite 在线备份、摘要校验、可选文件库复制；PostgreSQL 走 `pg_dump/pg_restore`。
+- PostgreSQL：`scripts/postgres_local.py` 可下载/初始化/启停便携实例并执行 `postgres_rehearsal.py` + `postgres_smoke.py`；2026-12-12 实测 0008、57 张表、审计触发器与种子数据功能冒烟均通过。
 - CI：`.github/workflows/ci.yml` 在 Ubuntu 上运行 pytest、Playwright E2E 与 PostgreSQL 16 演练。
 
 ## 5. 已知边界

@@ -283,6 +283,15 @@ python scripts/postgres_rehearsal.py
 
 脚本执行 Alembic 0001→0008，检查表数量、参考数据、审计 append-only 触发器，并输出 JSON 报告。
 
+本机未安装 PostgreSQL 时，可用 Windows 便携实例（下载 EDB PostgreSQL 16 到 `%TEMP%\quantum-pg16`，不改系统环境）：
+
+```powershell
+python scripts/postgres_local.py setup
+python scripts/postgres_local.py rehearsal
+```
+
+`rehearsal` 初始化 55432 端口临时实例，依次运行迁移演练与 `scripts/postgres_smoke.py`（种子数据 + 对象/接口/交付链/影响分析/仿真/来源链覆盖率），结束后停止实例。2026-12-12 实测通过：迁移到 `0008_impact_override`、57 张表、审计触发器生效；冒烟返回 15 个对象、12 个端口、6 条连接、1 条交付链、4 个影响条目，仿真 f01 与覆盖率查询正常。
+
 本地演练环境：
 
 ```powershell

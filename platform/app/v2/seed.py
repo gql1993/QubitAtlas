@@ -90,13 +90,14 @@ def seed_golden_cases(
 
     project = data["project"]
 
-    session.add(
-        m.Artifact(
-            sha256=DUMMY_SHA,
-            byte_size=1024,
-            media_type="application/octet-stream",
+    if session.get(m.Artifact, DUMMY_SHA) is None:
+        session.add(
+            m.Artifact(
+                sha256=DUMMY_SHA,
+                byte_size=1024,
+                media_type="application/octet-stream",
+            )
         )
-    )
 
     # Objects and one current revision per object.
     for item in data["objects"]:
@@ -183,6 +184,9 @@ def seed_golden_cases(
                 created_by=SYSTEM_USER,
             )
         )
+    # Delivery edges carry real foreign keys to contract revisions; flush the
+    # revisions first so PostgreSQL enforces a deterministic insert order.
+    session.flush()
 
     for edge in data["delivery_edges"]:
         session.add(
@@ -361,6 +365,7 @@ def seed_golden_cases(
                 created_by=SYSTEM_USER,
             )
         )
+    session.flush()
 
     # Simulation runs.
     for item in data["simulation_runs"]:
@@ -392,6 +397,8 @@ def seed_golden_cases(
                 status=item.get("status", "active"),
             )
         )
+    # Measurements carry foreign keys to samples and simulation runs.
+    session.flush()
     for item in data.get("measurements", []):
         session.add(
             m.MeasurementRun(
@@ -444,6 +451,7 @@ def seed_golden_cases(
                 frozen_at=DEFAULT_MEASURED_AT,
             )
         )
+        session.flush()
         for item in baseline.get("items", []):
             session.add(
                 m.BaselineItem(
