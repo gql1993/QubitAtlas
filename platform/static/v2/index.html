@@ -32,7 +32,8 @@
   </header>
 
   <nav class="tabs" aria-label="工作台视图">
-    <button type="button" data-view="objects" class="active">工程对象</button>
+    <button type="button" data-view="overview" class="active">总览</button>
+    <button type="button" data-view="objects">工程对象</button>
     <button type="button" data-view="interfaces">接口</button>
     <button type="button" data-view="models">模型交付</button>
     <button type="button" data-view="drawings">图纸</button>
@@ -49,7 +50,37 @@
   </nav>
 
   <main>
-    <section id="view-objects" class="view">
+    <section id="view-overview" class="view">
+      <div class="overview-layout">
+        <section class="panel overview-main">
+          <div class="overview-head">
+            <div>
+              <div class="overview-eyebrow">SQ-01 · SINGLE-QUBIT ENGINEERING</div>
+              <h2>单比特工程总览</h2>
+              <p>从现有图纸、外部交付、模型求解到样品测次的可追溯闭环。</p>
+            </div>
+            <div id="overview-status" class="overview-status"></div>
+          </div>
+          <div id="overview-topology" class="overview-topology"></div>
+        </section>
+        <aside class="overview-side">
+          <section class="panel">
+            <div class="panel-head"><h2>工程规模</h2><span class="muted">实时读取</span></div>
+            <div id="overview-kpis" class="kpi-grid"></div>
+          </section>
+          <section class="panel">
+            <div class="panel-head"><h2>可预览图纸</h2><span class="muted">点击打开</span></div>
+            <div id="overview-drawings" class="mini-gallery"></div>
+          </section>
+        </aside>
+      </div>
+      <section class="panel overview-flow">
+        <div class="panel-head"><h2>工程闭环</h2><span class="muted">图纸 → 交付 → 仿真/基准 → 测次/标定</span></div>
+        <div id="overview-flow" class="flow-track"></div>
+      </section>
+    </section>
+
+    <section id="view-objects" class="view" hidden>
       <div class="split">
         <section class="panel">
           <div class="panel-head">

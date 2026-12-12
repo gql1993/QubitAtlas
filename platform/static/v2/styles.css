@@ -166,6 +166,54 @@ main { padding: 18px 26px 48px; max-width: 1500px; margin: 0 auto; }
 }
 
 .head-actions { display: flex; gap: 8px; align-items: center; }
+.overview-layout { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(290px, 0.75fr); gap: 16px; align-items: start; }
+.overview-main { padding: 0; overflow: hidden; }
+.overview-head { padding: 16px 18px; display: flex; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--line); }
+.overview-eyebrow { font-family: ui-monospace, "Cascadia Code", monospace; font-size: 10px; letter-spacing: 0.12em; color: var(--blue); }
+.overview-head h2 { margin: 4px 0; font-size: 20px; }
+.overview-head p { margin: 0; color: var(--muted); font-size: 12px; max-width: 62ch; }
+.overview-status { font-family: ui-monospace, "Cascadia Code", monospace; font-size: 10.5px; color: var(--muted); text-align: right; display: grid; gap: 4px; }
+.overview-topology { background: #f8fbff; padding: 6px; overflow-x: auto; }
+.overview-topology svg { display: block; width: 100%; height: auto; min-width: 700px; }
+.overview-side { display: grid; gap: 16px; }
+.kpi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.kpi { border: 1px solid var(--line); border-radius: 7px; padding: 9px 10px; background: #fbfdff; }
+.kpi .k { font-family: ui-monospace, "Cascadia Code", monospace; font-size: 19px; line-height: 1.15; color: var(--ink); }
+.kpi .l { font-size: 10px; color: var(--muted); margin-top: 2px; }
+.kpi .s { font-size: 10px; color: var(--blue); margin-top: 2px; }
+.mini-gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.mini-card { border: 1px solid var(--line); border-radius: 7px; background: #fff; padding: 5px; text-align: left; display: grid; gap: 4px; }
+.mini-card:hover { border-color: #8eaed7; background: #f8fbff; }
+.mini-card .thumb { height: 78px; background: #fff; display: grid; place-items: center; overflow: hidden; border: 1px solid #eef2f7; border-radius: 4px; }
+.mini-card img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.mini-card strong { font-size: 10.5px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.mini-card small { font-size: 9.5px; color: var(--muted); }
+.overview-flow { margin-top: 16px; }
+.flow-track { display: flex; align-items: stretch; flex-wrap: wrap; }
+.flow-step { flex: 1; min-width: 130px; border: 1px solid var(--line); border-radius: 7px; padding: 10px; background: #fbfdff; position: relative; }
+.flow-step + .flow-step { margin-left: 18px; }
+.flow-step + .flow-step::before { content: "→"; position: absolute; left: -16px; top: 50%; transform: translateY(-50%); color: #8eaed7; font-size: 14px; }
+.flow-step .k { font-family: ui-monospace, "Cascadia Code", monospace; font-size: 18px; line-height: 1.2; }
+.flow-step .l { font-size: 10.5px; color: var(--muted); margin-top: 3px; }
+.topo-node { cursor: pointer; }
+.topo-node .shape { fill: #eef5ff; stroke: #2d6fb5; stroke-width: 1.5; }
+.topo-node:hover .shape { fill: #dfedff; stroke: #1d5fa8; }
+.topo-node text { fill: #17263d; font-family: "Microsoft YaHei UI", "Noto Sans SC", sans-serif; font-size: 12px; }
+.topo-node .sub { fill: #667790; font-size: 10px; }
+.topo-junction .shape { fill: #fff; stroke: #9a6017; }
+.topo-junction text { fill: #9a6017; font-size: 9px; }
+.topo-wire { fill: none; stroke: #8eaed7; stroke-width: 1.6; }
+.topo-label { fill: #667790; font-size: 10px; font-family: ui-monospace, "Cascadia Code", monospace; }
+.topo-chip { fill: #f8fbff; stroke: #dce4ed; }
+@media (max-width: 900px) {
+  .overview-layout { grid-template-columns: 1fr; }
+  .overview-side { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .overview-side { grid-template-columns: 1fr; }
+  .flow-step + .flow-step { margin-left: 0; margin-top: 12px; }
+  .flow-step + .flow-step::before { content: "↓"; left: 50%; top: -12px; transform: translateX(-50%); }
+}
 .workflow { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 14px; }
 .workflow h3 { font-size: 12px; margin: 12px 0 6px; color: #294366; }
 .form { display: grid; gap: 9px; margin: 10px 0; }

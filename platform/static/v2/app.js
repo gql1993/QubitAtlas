@@ -126,6 +126,7 @@
     localStorage.setItem('v2.project', state.project);
     localStorage.setItem('v2.token', state.token);
     try {
+      if (state.view === 'overview') await loadOverview();
       if (state.view === 'objects') await loadObjects();
       if (state.view === 'interfaces') await loadInterfaces();
       if (state.view === 'models') await loadModels();
@@ -165,6 +166,187 @@
     };
     walk('', 0);
     return ordered;
+  }
+
+  function renderOverviewTopology() {
+    const host = $('overview-topology');
+    if (!host) return;
+    host.innerHTML = `
+      <svg viewBox="0 0 900 430" role="img" aria-label="SQ-01 单比特芯片拓扑：Q1、SQUID、JJ-A/B、R1、XY/Z/Read 端口与测控采集">
+        <defs>
+          <marker id="topo-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M0 0 L10 5 L0 10 Z" fill="#8eaed7"/>
+          </marker>
+        </defs>
+        <rect class="topo-chip" x="24" y="24" width="852" height="310" rx="12"/>
+        <g class="topo-node" data-object="OBJ-CHIP">
+          <rect x="38" y="38" width="250" height="42" fill="transparent" pointer-events="all"/>
+          <text x="44" y="52">SQ-01 单比特芯片</text>
+          <text class="sub" x="44" y="68">CHIP · L2 · 点击查看追溯</text>
+        </g>
+
+        <g class="topo-node" data-object="OBJ-Q1">
+          <rect class="shape" x="80" y="100" width="300" height="190" rx="10"/>
+          <text x="230" y="126" text-anchor="middle">Q1 可调量子比特</text>
+          <text class="sub" x="230" y="142" text-anchor="middle">Transmon · L3</text>
+          <path class="topo-wire" d="M120 200 H170"/>
+          <path class="topo-wire" d="M120 180 V220"/>
+          <path class="topo-wire" d="M132 180 V220"/>
+          <text class="topo-label" x="126" y="238" text-anchor="middle">C</text>
+          <path class="topo-wire" d="M170 200 H190"/>
+          <g class="topo-node" data-object="OBJ-SQUID">
+            <path class="shape" d="M190 160 H300 V230 H190 Z"/>
+            <text class="sub" x="310" y="196">SQUID · L4</text>
+          </g>
+          <g class="topo-node topo-junction" data-object="OBJ-JJA">
+            <rect class="shape" x="232" y="150" width="26" height="20"/>
+            <path d="M232 150 L258 170 M258 150 L232 170" stroke="#9a6017" fill="none"/>
+            <text x="268" y="160">JJ-A</text>
+          </g>
+          <g class="topo-node topo-junction" data-object="OBJ-JJB">
+            <rect class="shape" x="232" y="220" width="26" height="20"/>
+            <path d="M232 220 L258 240 M258 220 L232 240" stroke="#9a6017" fill="none"/>
+            <text x="268" y="240">JJ-B</text>
+          </g>
+        </g>
+
+        <g class="topo-node" data-object="OBJ-R1">
+          <rect class="shape" x="520" y="120" width="230" height="140" rx="10"/>
+          <text x="635" y="146" text-anchor="middle">R1 读出谐振腔</text>
+          <text class="sub" x="635" y="162" text-anchor="middle">Resonator · L3</text>
+          <path class="topo-wire" d="M555 210 H580 V180 H610 V240 H640 V180 H670 V210 H690"/>
+        </g>
+        <path class="topo-wire" d="M380 200 H520" marker-end="url(#topo-arrow)"/>
+        <path class="topo-wire" d="M440 180 V220"/>
+        <path class="topo-wire" d="M452 180 V220"/>
+        <text class="topo-label" x="446" y="174" text-anchor="middle">g</text>
+
+        <circle cx="130" cy="300" r="5" fill="#fff" stroke="#8eaed7"/>
+        <circle cx="250" cy="300" r="5" fill="#fff" stroke="#8eaed7"/>
+        <circle cx="560" cy="300" r="5" fill="#fff" stroke="#8eaed7"/>
+        <circle cx="700" cy="300" r="5" fill="#fff" stroke="#8eaed7"/>
+        <path class="topo-wire" d="M130 300 V270 H190"/>
+        <path class="topo-wire" d="M250 300 V260"/>
+        <path class="topo-wire" d="M560 300 V260 H600"/>
+        <path class="topo-wire" d="M700 300 V260 H670"/>
+        <text class="topo-label" x="120" y="322" text-anchor="end">XY IN</text>
+        <text class="topo-label" x="260" y="322" text-anchor="start">Z / Φ</text>
+        <text class="topo-label" x="550" y="322" text-anchor="end">READ IN</text>
+        <text class="topo-label" x="710" y="322" text-anchor="start">READ OUT</text>
+
+        <g class="topo-node" data-object="OBJ-CONTROL">
+          <rect class="shape" x="50" y="362" width="230" height="48" rx="8"/>
+          <text x="165" y="384" text-anchor="middle">测控机架 XY / Z</text>
+          <text class="sub" x="165" y="400" text-anchor="middle">CONTROL · L1</text>
+        </g>
+        <g class="topo-node" data-object="OBJ-ACQ">
+          <rect class="shape" x="520" y="362" width="330" height="48" rx="8"/>
+          <text x="685" y="384" text-anchor="middle">采集与解调</text>
+          <text class="sub" x="685" y="400" text-anchor="middle">ACQ · L2</text>
+        </g>
+        <path class="topo-wire" d="M130 362 V310" marker-end="url(#topo-arrow)"/>
+        <path class="topo-wire" d="M250 362 V310" marker-end="url(#topo-arrow)"/>
+        <path class="topo-wire" d="M560 362 V310" marker-end="url(#topo-arrow)"/>
+        <path class="topo-wire" d="M700 362 V310" marker-end="url(#topo-arrow)"/>
+        <text class="topo-label" x="40" y="426">点击对象查看追溯；右侧缩略图进入图纸详情</text>
+      </svg>`;
+  }
+
+  function overviewKpi(label, value, sub) {
+    return `<div class="kpi"><div class="k">${esc(value)}</div><div class="l">${esc(label)}</div><div class="s">${esc(sub)}</div></div>`;
+  }
+
+  function renderOverviewKpis(data) {
+    const realDrawings = data.drawings.filter(
+      (item) => (item.number || '').startsWith('SQ01-')
+    ).length;
+    const pendingRequirements = data.requirements.filter(
+      (item) => item.status !== 'active'
+    ).length;
+    const realDeliveries = data.deliveries.filter(
+      (item) => (item.name || '').includes('001T')
+    ).length;
+    $('overview-kpis').innerHTML = [
+      overviewKpi('工程对象', data.objects.length, '六级分解'),
+      overviewKpi('图纸', data.drawings.length, `${realDrawings} 张真实素材`),
+      overviewKpi('试验配方', data.recipes.length, '关联图纸修订'),
+      overviewKpi('BOM', data.bom.length, '设计态'),
+      overviewKpi('需求', data.requirements.length, `${pendingRequirements} 条待核验`),
+      overviewKpi('设计交付', data.deliveries.length, `${realDeliveries} 个真实包`),
+    ].join('');
+    $('overview-status').innerHTML = `
+      <span class="badge green">PRJ-SQ01</span>
+      <span>${data.objects.length} 对象 · ${data.drawings.length} 图纸</span>
+      <span>${pendingRequirements} 条需求待核验</span>`;
+  }
+
+  function renderOverviewDrawings() {
+    const host = $('overview-drawings');
+    if (!host) return;
+    const previewable = state.drawings
+      .filter(isPreviewableDrawing)
+      .sort((a, b) => a.number.localeCompare(b.number))
+      .slice(0, 4);
+    host.innerHTML = previewable.length ? previewable.map((item) => `
+      <button type="button" class="mini-card" data-overview-drawing="${esc(item.id)}">
+        <div class="thumb"><img src="/v1/drawings/${encodeURIComponent(item.id)}/revisions/${encodeURIComponent(item.preview_revision_id)}/preview" alt="${esc(item.title)} 预览" loading="lazy"></div>
+        <strong>${esc(item.title)}</strong>
+        <small>${esc(item.number)}</small>
+      </button>`).join('') : '<p class="muted">暂无可渲染图纸。</p>';
+  }
+
+  function renderOverviewFlow(data) {
+    const steps = [
+      ['图纸', data.drawings.length, '台账与版本', 'drawings'],
+      ['设计交付', data.deliveries.length, '外部文件包', 'deliveries'],
+      ['仿真 / 基准', `${data.simulations.length} / ${data.benchmarks.length}`, '求解与复算', 'simulations'],
+      ['测次 / 标定', data.measurements.length, '原始文件与对照', 'measurements'],
+    ];
+    $('overview-flow').innerHTML = steps.map(([label, value, sub, view]) => `
+      <button type="button" class="flow-step" data-overview-view="${view}">
+        <div class="k">${esc(value)}</div>
+        <div class="l">${esc(label)} · ${esc(sub)}</div>
+      </button>`).join('');
+  }
+
+  async function loadOverview() {
+    try {
+      const [objects, drawings, requirements, recipes, deliveries, simulations, measurements, benchmarks, bom] = await Promise.all([
+        api(`/objects?project_id=${encodeURIComponent(state.project)}`),
+        api(`/drawings?project_id=${encodeURIComponent(state.project)}`),
+        api(`/requirements?project_id=${encodeURIComponent(state.project)}`),
+        api(`/test-recipes?project_id=${encodeURIComponent(state.project)}`),
+        api(`/design-deliveries?project_id=${encodeURIComponent(state.project)}`),
+        api(`/simulation-runs?project_id=${encodeURIComponent(state.project)}`),
+        api('/measurement-runs'),
+        api(`/benchmark-cases?project_id=${encodeURIComponent(state.project)}`),
+        api(`/bom-items?configuration_id=${encodeURIComponent(configFor(state.project))}`).catch(() => ({ items: [] })),
+      ]);
+      state.objects = objects.items || [];
+      state.drawings = drawings.items || [];
+      renderOverviewTopology();
+      renderOverviewKpis({
+        objects: state.objects,
+        drawings: state.drawings,
+        requirements: requirements.items || [],
+        recipes: recipes.items || [],
+        deliveries: deliveries.items || [],
+        simulations: simulations.items || [],
+        measurements: measurements.items || [],
+        benchmarks: benchmarks.items || [],
+        bom: bom.items || []
+      });
+      renderOverviewDrawings();
+      renderOverviewFlow({
+        drawings: state.drawings,
+        deliveries: deliveries.items || [],
+        simulations: simulations.items || [],
+        benchmarks: benchmarks.items || [],
+        measurements: measurements.items || []
+      });
+    } catch (error) {
+      toast(error.message, true);
+    }
   }
 
   async function loadObjects() {
@@ -2730,6 +2912,33 @@
     await refresh();
   });
 
+  $('overview-topology').addEventListener('click', async (event) => {
+    const node = event.target.closest('[data-object]');
+    if (!node) return;
+    setView('objects');
+    await loadObjects();
+    await showTrace(node.dataset.object);
+  });
+  $('overview-drawings').addEventListener('click', async (event) => {
+    const card = event.target.closest('[data-overview-drawing]');
+    if (!card) return;
+    state.selectedDrawing = card.dataset.overviewDrawing;
+    setView('drawings');
+    await loadDrawings();
+    document.getElementById('drawing-detail').scrollIntoView({
+      block: 'start',
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        ? 'auto'
+        : 'smooth'
+    });
+  });
+  $('overview-flow').addEventListener('click', async (event) => {
+    const step = event.target.closest('[data-overview-view]');
+    if (!step) return;
+    setView(step.dataset.overviewView);
+    await refresh();
+  });
+
   document.getElementById('object-list').addEventListener('click', (event) => {
     const button = event.target.closest('[data-object]');
     if (button) showTrace(button.dataset.object);
@@ -3032,6 +3241,6 @@
 
   $('project').value = state.project;
   $('token').value = state.token;
-  setView('objects');
+  setView('overview');
   refresh();
 })();

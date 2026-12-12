@@ -120,7 +120,9 @@ def main() -> None:
                     else None,
                 )
                 page.goto(f"{BASE}/ui/", wait_until="networkidle")
-                page.wait_for_selector("[data-object]")
+                page.wait_for_selector(
+                    "#overview-topology [data-object='OBJ-CHIP']"
+                )
                 page.click("#login-toggle")
                 page.fill("#login-username", "e2e")
                 page.fill("#login-password", "wrong-pass")
@@ -137,7 +139,7 @@ def main() -> None:
                     "document.getElementById('toast').textContent.includes('已登录')"
                 )
                 page.wait_for_timeout(300)
-                page.locator("[data-object]").first.click()
+                page.click("#overview-topology [data-object='OBJ-CHIP']")
                 page.wait_for_selector("#trace .row")
                 trace_text = page.locator("#trace").inner_text()
                 assert "来源链" in trace_text and "当前修订" in trace_text
@@ -839,7 +841,7 @@ def main() -> None:
                 ).get_attribute("data-definition")
 
                 page.click('[data-view="objects"]')
-                page.wait_for_selector("[data-object]")
+                page.wait_for_selector("#object-list [data-object]")
                 page.click("#new-object")
                 page.wait_for_selector("#create-object-form")
                 page.wait_for_function(
