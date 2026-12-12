@@ -2,6 +2,8 @@
 
 本项目是正在开发的系统代码。当前可运行范围包括整机六级分解、端口修订与跨对象连接、图纸新建与变更、原生文件回传与核验登记、基础量子模型求解、样品与原始测次登记，以及 PDF 草案链路。芯片版图由外部专用工具维护，平台登记其交付与修订。
 
+软件架构总览（单页 HTML）：[design/architecture-overview.html](../design/architecture-overview.html)。
+
 ## 启动
 
 在 Windows PowerShell 中：

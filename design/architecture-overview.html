@@ -1,0 +1,689 @@
+<title>量子工程平台架构</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #edf1f7;
+    --surface: #ffffff;
+    --surface-2: #f5f8fc;
+    --ink: #172433;
+    --muted: #5a6a7d;
+    --line: #d3dce8;
+    --accent: #1f5c99;
+    --accent-2: #e4eef9;
+    --copper: #9a5621;
+    --green: #1e6847;
+    --amber: #8a5a12;
+    --mono: "IBM Plex Mono", "Noto Sans SC", ui-monospace, monospace;
+    --sans: "IBM Plex Sans", "Noto Sans SC", system-ui, sans-serif;
+    --max: 1160px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --bg: #0d1520;
+      --surface: #141f2c;
+      --surface-2: #182535;
+      --ink: #e7eef7;
+      --muted: #9fb0c3;
+      --line: #2a3a4d;
+      --accent: #82b6ea;
+      --accent-2: #1a2f47;
+      --copper: #d59a63;
+      --green: #66c69a;
+      --amber: #e0b06c;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0d1520;
+    --surface: #141f2c;
+    --surface-2: #182535;
+    --ink: #e7eef7;
+    --muted: #9fb0c3;
+    --line: #2a3a4d;
+    --accent: #82b6ea;
+    --accent-2: #1a2f47;
+    --copper: #d59a63;
+    --green: #66c69a;
+    --amber: #e0b06c;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 15px;
+    line-height: 1.65;
+    padding-left: max(18px, env(safe-area-inset-left, 0px));
+    padding-right: max(18px, env(safe-area-inset-right, 0px));
+    padding-block: 28px 64px;
+  }
+  .wrap { max-width: var(--max); margin: 0 auto; }
+  .masthead {
+    display: grid;
+    grid-template-columns: minmax(0, 1.55fr) minmax(230px, 0.75fr);
+    gap: 36px;
+    align-items: end;
+    padding-block: 10px 28px;
+    border-bottom: 1px solid var(--line);
+  }
+  .eyebrow {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  h1 {
+    font-size: clamp(30px, 4.2vw, 52px);
+    line-height: 1.08;
+    letter-spacing: -0.025em;
+    margin: 10px 0 12px;
+    text-wrap: balance;
+    font-weight: 600;
+  }
+  .lead {
+    max-width: 62ch;
+    margin: 0;
+    color: var(--muted);
+    font-size: 15.5px;
+  }
+  .spec {
+    border-left: 2px solid var(--accent);
+    padding-left: 16px;
+    display: grid;
+    gap: 7px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .spec div { display: flex; justify-content: space-between; gap: 12px; }
+  .spec b { color: var(--ink); font-weight: 500; }
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 1px;
+    background: var(--line);
+    border: 1px solid var(--line);
+    margin: 24px 0 6px;
+  }
+  .metric { background: var(--surface); padding: 13px 15px; }
+  .metric .k {
+    font-family: var(--mono);
+    font-size: 21px;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+    line-height: 1.2;
+  }
+  .metric .l { font-size: 10.5px; color: var(--muted); margin-top: 2px; }
+  .toc {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 18px;
+    padding: 12px 0 0;
+    font-family: var(--mono);
+    font-size: 10.5px;
+  }
+  .toc a { color: var(--muted); text-decoration: none; border-bottom: 1px solid transparent; }
+  .toc a:hover, .toc a:focus-visible { color: var(--accent); border-bottom-color: var(--accent); }
+  .section {
+    padding-block: 34px 8px;
+    border-bottom: 1px solid var(--line);
+  }
+  .section-head {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr);
+    gap: 14px;
+    align-items: start;
+    margin-bottom: 18px;
+  }
+  .num {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    letter-spacing: 0.08em;
+    color: var(--accent);
+    padding-top: 7px;
+  }
+  h2 {
+    margin: 0;
+    font-size: clamp(20px, 2.5vw, 28px);
+    line-height: 1.25;
+    letter-spacing: -0.018em;
+    font-weight: 600;
+    text-wrap: balance;
+  }
+  .section-head p {
+    margin: 6px 0 0;
+    max-width: 74ch;
+    color: var(--muted);
+    font-size: 13.5px;
+  }
+  .diagram { margin: 0; }
+  .diagram-scroll {
+    overflow-x: auto;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    padding: 12px;
+  }
+  .diagram svg { display: block; width: 100%; min-width: 840px; height: auto; }
+  figcaption { margin-top: 8px; color: var(--muted); font-size: 11.5px; }
+  .diagram .node { fill: var(--surface); stroke: var(--line); stroke-width: 1.2; }
+  .diagram .node-core { fill: var(--accent-2); stroke: var(--accent); stroke-width: 1.5; }
+  .diagram .node-ext { fill: var(--surface-2); stroke: var(--copper); stroke-dasharray: 5 4; }
+  .diagram text { fill: var(--ink); font-family: var(--mono); font-size: 12px; }
+  .diagram .sub { fill: var(--muted); font-size: 10.5px; }
+  .diagram .tag { fill: var(--copper); font-size: 9.5px; letter-spacing: 0.08em; }
+  .diagram .edge { fill: none; stroke: var(--muted); stroke-width: 1.3; marker-end: url(#arrow); }
+  .diagram .edge-accent { fill: none; stroke: var(--accent); stroke-width: 1.6; marker-end: url(#arrow-accent); }
+  .diagram .edge-ext { fill: none; stroke: var(--copper); stroke-width: 1.3; stroke-dasharray: 4 3; marker-end: url(#arrow-copper); }
+  .diagram .edge-dep { fill: none; stroke: var(--muted); stroke-width: 1.3; marker-end: url(#dep-arrow); }
+  .diagram .edge-dep-ext { fill: none; stroke: var(--copper); stroke-width: 1.3; stroke-dasharray: 4 3; marker-end: url(#dep-arrow-copper); }
+  .diagram .edge-label { fill: var(--muted); font-size: 10px; }
+  #arrow path { fill: var(--muted); }
+  #arrow-accent path { fill: var(--accent); }
+  #arrow-copper path { fill: var(--copper); }
+  #dep-arrow path { fill: var(--muted); }
+  #dep-arrow-copper path { fill: var(--copper); }
+  .table-scroll { overflow-x: auto; }
+  .module-table { width: 100%; border-collapse: collapse; font-size: 13.5px; min-width: 680px; }
+  .module-table th {
+    text-align: left;
+    font-family: var(--mono);
+    font-size: 9.8px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-weight: 500;
+    padding: 7px 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .module-table td { vertical-align: top; padding: 12px; border-bottom: 1px solid var(--line); }
+  .module-table td:first-child { white-space: nowrap; font-family: var(--mono); font-size: 11px; color: var(--accent); }
+  .module-table td strong { font-weight: 500; color: var(--ink); }
+  .module-table td span { color: var(--muted); }
+  .path { font-family: var(--mono); font-size: 11.5px; color: var(--ink); }
+  .data-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; }
+  .data-block h3 {
+    margin: 0 0 8px;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--accent);
+    font-weight: 500;
+  }
+  .data-block ul { margin: 0; padding-left: 17px; color: var(--muted); font-size: 13px; }
+  .data-block li { margin: 5px 0; }
+  .data-block strong { color: var(--ink); font-weight: 500; }
+  .flows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+  .flow { border: 1px solid var(--line); background: var(--surface); padding: 16px 18px; }
+  .flow h3 { margin: 0; font-size: 15px; letter-spacing: -0.01em; }
+  .flow .endpoint { font-family: var(--mono); font-size: 10px; color: var(--muted); margin-top: 3px; }
+  .flow ol { margin: 12px 0 0; padding: 0; list-style: none; counter-reset: step; }
+  .flow li {
+    position: relative;
+    padding: 8px 0 8px 30px;
+    border-top: 1px solid var(--line);
+    font-size: 12.5px;
+    color: var(--muted);
+    counter-increment: step;
+  }
+  .flow li:first-child { border-top: 0; }
+  .flow li::before {
+    content: counter(step, decimal-leading-zero);
+    position: absolute;
+    left: 0;
+    top: 9px;
+    font-family: var(--mono);
+    font-size: 9.5px;
+    color: var(--accent);
+  }
+  .flow li strong { color: var(--ink); font-weight: 500; }
+  .env-table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 620px; }
+  .env-table th {
+    text-align: left; font-family: var(--mono); font-size: 9.8px;
+    letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted);
+    font-weight: 500; padding: 7px 10px; border-bottom: 1px solid var(--line);
+  }
+  .env-table td { padding: 10px; border-bottom: 1px solid var(--line); color: var(--muted); vertical-align: top; }
+  .env-table td:first-child { color: var(--ink); font-family: var(--mono); font-size: 11px; white-space: nowrap; }
+  .status { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 18px; }
+  .panel { border: 1px solid var(--line); background: var(--surface); padding: 17px 18px; }
+  .panel h3 { margin: 0 0 10px; font-size: 14px; }
+  .panel ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 13px; }
+  .panel li { margin: 5px 0; }
+  .panel strong { color: var(--ink); font-weight: 500; }
+  .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--green); margin-right: 7px; vertical-align: 1px; }
+  .dot-copper { background: var(--copper); }
+  .foot {
+    padding-top: 26px;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 10.5px;
+    display: grid;
+    gap: 5px;
+  }
+  a { color: var(--accent); }
+  a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  @media (max-width: 880px) {
+    .masthead { grid-template-columns: 1fr; gap: 22px; }
+    .metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .data-grid { grid-template-columns: 1fr; gap: 18px; }
+    .flows { grid-template-columns: 1fr; }
+    .status { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 560px) {
+    body { font-size: 14.5px; }
+    .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .section-head { grid-template-columns: 30px minmax(0, 1fr); gap: 10px; }
+    .masthead { padding-block: 6px 22px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+  }
+</style>
+
+<div class="wrap">
+  <header class="masthead">
+    <div>
+      <div class="eyebrow">System architecture · V0.2</div>
+      <h1>量子工程平台架构</h1>
+      <p class="lead">面向 SQ-01 单比特工程的模块化单体：一套版本化对象与交付模型，连接图纸、外部芯片交付、模型求解、样品测次和变更影响。页面按代码现状绘制，不按目标蓝图美化。</p>
+    </div>
+    <div class="spec" aria-label="版本信息">
+      <div><span>实现基线</span><b>V0.2 / 2026-12</b></div>
+      <div><span>运行形态</span><b>模块化单体 + worker</b></div>
+      <div><span>目标库</span><b>PostgreSQL 16 / SQLite</b></div>
+      <div><span>文件库</span><b>SHA-256 内容寻址</b></div>
+    </div>
+  </header>
+
+  <div class="metrics" aria-label="规模摘要">
+    <div class="metric"><div class="k">141</div><div class="l">/v1 路由</div></div>
+    <div class="metric"><div class="k">56</div><div class="l">目标表</div></div>
+    <div class="metric"><div class="k">14</div><div class="l">工作台页签</div></div>
+    <div class="metric"><div class="k">8</div><div class="l">迁移版本</div></div>
+    <div class="metric"><div class="k">113</div><div class="l">自动化测试</div></div>
+  </div>
+
+  <nav class="toc" aria-label="目录">
+    <a href="#context">01 系统上下文</a>
+    <a href="#modules">02 模块边界</a>
+    <a href="#data">03 数据与版本</a>
+    <a href="#flows">04 关键运行流</a>
+    <a href="#deploy">05 部署拓扑</a>
+    <a href="#quality">06 质量与边界</a>
+  </nav>
+
+  <section class="section" id="context">
+    <div class="section-head">
+      <span class="num">01</span>
+      <div>
+        <h2>系统上下文</h2>
+        <p>浏览器只通过 <span class="path">/v1</span> 访问平台；所有写入最终落到关系库和不可变文件库。外部世界只有四类：CAD 工位、目录服务、求解/DRC 库和内容交付文件。</p>
+      </div>
+    </div>
+    <figure class="diagram">
+      <div class="diagram-scroll">
+        <svg viewBox="0 0 1000 590" role="img" aria-label="系统上下文：工作台、FastAPI、worker、数据库、文件库与 CAD、LDAP、求解器之间的数据流">
+          <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z"/></marker>
+            <marker id="arrow-accent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z"/></marker>
+            <marker id="arrow-copper" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z"/></marker>
+          </defs>
+
+          <rect class="node" x="40" y="40" width="260" height="86"/>
+          <text x="58" y="68">V0.2 工作台</text>
+          <text class="sub" x="58" y="89">14 页签 · 原生 JS</text>
+          <text class="sub" x="58" y="106">static/v2/index.html</text>
+
+          <rect class="node-core" x="390" y="165" width="250" height="180"/>
+          <text x="410" y="193">FastAPI /v1</text>
+          <text class="sub" x="410" y="214">141 路由 · 输入校验</text>
+          <text class="sub" x="410" y="231">RBAC · 状态机</text>
+          <text class="sub" x="410" y="248">app/v2/api.py</text>
+          <text class="sub" x="410" y="271">图纸 / 交付 / 仿真</text>
+          <text class="sub" x="410" y="288">影响 / 审计 / 作业</text>
+
+          <rect class="node" x="40" y="330" width="260" height="100"/>
+          <text x="58" y="358">Worker</text>
+          <text class="sub" x="58" y="379">领取 · 心跳 · 重试</text>
+          <text class="sub" x="58" y="396">scripts/worker_v2.py</text>
+
+          <rect class="node-ext" x="40" y="470" width="260" height="90"/>
+          <text class="tag" x="58" y="491">EXTERNAL</text>
+          <text x="58" y="512">CAD 工位</text>
+          <text class="sub" x="58" y="533">Core Console / 包装脚本</text>
+
+          <rect class="node" x="740" y="40" width="220" height="110"/>
+          <text x="758" y="68">PostgreSQL 16 / SQLite</text>
+          <text class="sub" x="758" y="89">56 表 · Alembic 0008</text>
+          <text class="sub" x="758" y="106">JSONB / JSON 双适配</text>
+
+          <rect class="node" x="740" y="180" width="220" height="110"/>
+          <text x="758" y="208">ArtifactStore</text>
+          <text class="sub" x="758" y="229">SHA-256 · 不可变</text>
+          <text class="sub" x="758" y="246">data/artifacts</text>
+          <text class="sub" x="758" y="263">原始文件 / PDF / 日志</text>
+
+          <rect class="node-ext" x="740" y="330" width="240" height="90"/>
+          <text class="tag" x="758" y="351">EXTERNAL</text>
+          <text x="758" y="372">求解器 / DRC</text>
+          <text class="sub" x="758" y="393">scqubits · QuTiP · KLayout</text>
+
+          <rect class="node-ext" x="740" y="460" width="220" height="95"/>
+          <text class="tag" x="758" y="481">EXTERNAL</text>
+          <text x="758" y="502">LDAP / AD</text>
+          <text class="sub" x="758" y="523">目录组 → 平台角色</text>
+
+          <path class="edge-accent" d="M300 90 C348 90 348 225 390 230"/>
+          <text class="edge-label" x="306" y="112">REST /v1</text>
+          <text class="edge-label" x="306" y="126">bearer</text>
+
+          <path class="edge" d="M300 380 C345 380 348 320 390 310"/>
+          <text class="edge-label" x="310" y="402">claim · heartbeat · complete</text>
+
+          <path class="edge" d="M170 470 L170 430"/>
+          <text class="edge-label" x="181" y="455">本地执行</text>
+
+          <path class="edge" d="M640 210 C692 210 698 100 740 100"/>
+          <text class="edge-label" x="650" y="146">SQLAlchemy</text>
+
+          <path class="edge" d="M640 245 L740 240"/>
+          <text class="edge-label" x="650" y="233">SHA-256 文件</text>
+
+          <path class="edge-ext" d="M640 320 C692 320 692 375 740 375"/>
+          <text class="edge-label" x="650" y="360">进程内调用</text>
+
+          <path class="edge-ext" d="M560 345 L560 507 L740 507"/>
+          <text class="edge-label" x="573" y="494">登录校验</text>
+        </svg>
+      </div>
+      <figcaption>实线 = 平台内部调用；铜色虚线 = 外部边界。求解器在 API 进程内运行，CAD 只在配置了授权可执行文件时真实执行，否则作业阻塞或改用手工 PDF 上传。</figcaption>
+    </figure>
+  </section>
+
+  <section class="section" id="modules">
+    <div class="section-head">
+      <span class="num">02</span>
+      <div>
+        <h2>模块边界</h2>
+        <p>代码按“接入层薄、领域规则集中、执行与运维可替换”组织。没有为未来微服务提前拆包，模块边界先通过文件与依赖约束保持。</p>
+      </div>
+    </div>
+    <div class="table-scroll">
+      <table class="module-table">
+        <thead>
+          <tr><th>层 / 文件</th><th>职责</th><th>关键约束</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>接入层<br><span class="path">app/v2/main.py · api.py</span></td>
+            <td><strong>HTTP 契约、校验、状态机</strong><br><span>141 条 /v1 路由；所有写操作在这里完成权限、项目一致性、候选/发布门禁与审计。</span></td>
+            <td><span>路由顺序、幂等键、401/403/409/422 语义</span></td>
+          </tr>
+          <tr>
+            <td>领域规则<br><span class="path">impact.py · drc.py · inspect.py · cad.py</span></td>
+            <td><strong>影响传播、几何解析、DRC、CAD 适配</strong><br><span>黄金案例的依赖边遍历与三分类；DXF/GDS 单位/层/TOPCELL/端口；KLayout 优先、gdstk 兜底；CAD 参数向量执行。</span></td>
+            <td><span>不伪造结果；未评估规则必须标记 unsupported/blocked</span></td>
+          </tr>
+          <tr>
+            <td>身份与治理<br><span class="path">auth.py · migrations/0007–0008</span></td>
+            <td><strong>静态 token、本地登录、LDAP/AD 组映射、审计</strong><br><span>短期 HMAC token；首次登录登记 principal；审计表由触发器保护；影响条目可人工改判并留痕。</span></td>
+            <td><span>提交/核验分离；reviewer/admin 角色门禁</span></td>
+          </tr>
+          <tr>
+            <td>数据<br><span class="path">models.py · migrations/0001–0008</span></td>
+            <td><strong>56 张目标表、版本流、回填与校验</strong><br><span>对象/需求/合同/图纸/交付/测次/影响/作业；SQLite 与 PostgreSQL 双适配；旧 MVP 表以 legacy_* 保留。</span></td>
+            <td><span>外键、唯一键、索引、降级可恢复</span></td>
+          </tr>
+          <tr>
+            <td>文件与导入<br><span class="path">storage.py · measurement_import.py</span></td>
+            <td><strong>内容寻址、流式上传、测次 CSV</strong><br><span>100 MiB 流式写入与 SHA-256 回读；原始测量文件、PDF、GDS 统一落盘；CSV 元数据导入测次/条件/审计。</span></td>
+            <td><span>不可变文件；合成演示必须显式标注</span></td>
+          </tr>
+          <tr>
+            <td>前端<br><span class="path">static/v2/index.html · app.js</span></td>
+            <td><strong>14 页签工作台</strong><br><span>对象/接口/模型/图纸/配方/交付/仿真/基准/测次/参数/主数据/影响/作业/审计；详情页带渲染序号守卫。</span></td>
+            <td><span>不引入构建链；所有请求走 /v1</span></td>
+          </tr>
+          <tr>
+            <td>执行与运维<br><span class="path">scripts/worker_v2.py · postgres_local.py · ci_local.py</span></td>
+            <td><strong>作业、演练、CI、备份、可用性</strong><br><span>worker 状态机；便携 PostgreSQL 演练；跨平台本地 CI；SQLite/PostgreSQL 备份恢复；/ready 采样。</span></td>
+            <td><span>失败可见；不静默成功</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="section" id="data">
+    <div class="section-head">
+      <span class="num">03</span>
+      <div>
+        <h2>数据与版本</h2>
+        <p>对象、需求、合同、图纸、交付、测次各自有修订流，但都通过稳定 ID、精确修订引用和依赖边连成一条可追溯链。版本不是“最新值”，而是被下游引用的具体记录。</p>
+      </div>
+    </div>
+    <div class="data-grid">
+      <div class="data-block">
+        <h3>对象与版本</h3>
+        <ul>
+          <li><strong>六级对象</strong>：整机 → 分系统 → 模块 → 器件 → 组件 → 元件。</li>
+          <li><strong>版本流</strong>：R/A/D/S/M/T/P 对应需求、架构、图纸、源文件、模型、测次、发布。</li>
+          <li><strong>四类关系</strong>：组成、连接、内部传递、模型交付。</li>
+          <li><strong>引用固定修订</strong>：连接、交付边、输入基线都指向具体修订，不随“当前”漂移。</li>
+        </ul>
+      </div>
+      <div class="data-block">
+        <h3>56 表的主要域</h3>
+        <ul>
+          <li><strong>工程对象</strong>：对象、修订、定义模板、配置、BOM。</li>
+          <li><strong>接口</strong>：端口、端口修订、连接、内部传递。</li>
+          <li><strong>图纸与交付</strong>：图纸、变更、修订、基线、发布、设计交付、DRC。</li>
+          <li><strong>仿真与测次</strong>：合同、交付边、运行、输入快照、样品、测次、拟合、标定。</li>
+          <li><strong>治理与执行</strong>：需求、分配、变更、影响、作业、审计、来源边。</li>
+        </ul>
+      </div>
+      <div class="data-block">
+        <h3>不变量</h3>
+        <ul>
+          <li><strong>候选门禁</strong>：候选修订核验通过前不能成为当前修订；发布前强制检查来源链。</li>
+          <li><strong>内容寻址</strong>：文件按 SHA-256 保存，恢复前校验摘要。</li>
+          <li><strong>追加写审计</strong>：数据库触发器禁止更新/删除 audit_events。</li>
+          <li><strong>输入一致</strong>：项目归属、父对象层级、BOM 循环、重复分配在写入时拒绝。</li>
+          <li><strong>可降级</strong>：迁移 0001–0008 支持空库升级、旧库保留与回退。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="flows">
+    <div class="section-head">
+      <span class="num">04</span>
+      <div>
+        <h2>关键运行流</h2>
+        <p>四条路径覆盖首期验收：图纸发布、外部设计交付、仿真—基准—测次闭环、变更影响。每条路径的终点都落到审计或可复查的记录上。</p>
+      </div>
+    </div>
+    <div class="flows">
+      <article class="flow">
+        <h3>图纸发布</h3>
+        <div class="endpoint">drawings → changes → reviews → releases</div>
+        <ol>
+          <li><strong>上传源文件</strong> · SHA-256 入库，生成候选修订</li>
+          <li><strong>四项核验</strong> · 来源/单位/几何/接口，通过后成为当前版</li>
+          <li><strong>变更回传</strong> · 变更单 → 新文件 → 再次核验</li>
+          <li><strong>基线冻结</strong> · 固定本次发布引用的全部修订</li>
+          <li><strong>PDF 与发布</strong> · 外部 CAD 出图；来源链不完整则拒绝</li>
+          <li><strong>撤回与审计</strong> · reviewer 填写归因后撤回</li>
+        </ol>
+      </article>
+      <article class="flow">
+        <h3>外部设计交付</h3>
+        <div class="endpoint">design-deliveries → revisions → checks</div>
+        <ol>
+          <li><strong>多文件上传</strong> · GDS/DXF/DWG 与声明元数据</li>
+          <li><strong>文件解析</strong> · 单位、层表、TOPCELL、端口、包围盒</li>
+          <li><strong>自动核验</strong> · 来源/单位/层表/TOPCELL 建议</li>
+          <li><strong>专项比对</strong> · 层号/数据类型、端口位置与方向</li>
+          <li><strong>DRC</strong> · 宽度/间距/面积/包围/过孔/孔/密度</li>
+          <li><strong>六项核验</strong> · 接收即成为当前版，原版 superseded</li>
+        </ol>
+      </article>
+      <article class="flow">
+        <h3>仿真—基准—测次闭环</h3>
+        <div class="endpoint">simulation-runs → benchmarks → measurements</div>
+        <ol>
+          <li><strong>模型运行</strong> · scqubits/QuTiP；保存输入、单位、求解器版本</li>
+          <li><strong>基准复算</strong> · 3 个已批准算例，相对偏差 ≤ 1%</li>
+          <li><strong>测次导入</strong> · CSV 元数据 + 原始文件 SHA-256</li>
+          <li><strong>拟合与核验</strong> · 参数、不确定度、reviewer 结论</li>
+          <li><strong>条件匹配</strong> · 温度/功率/磁通/参考面映射后对照</li>
+          <li><strong>标定</strong> · 参数裁决 + 标定记录批准，保留原值/新值</li>
+        </ol>
+      </article>
+      <article class="flow">
+        <h3>变更影响</h3>
+        <div class="endpoint">change-requests → impact-assessments</div>
+        <ol>
+          <li><strong>变更单</strong> · 实体、范围、字段差异、原因</li>
+          <li><strong>依赖遍历</strong> · 有类型边 + 字段范围，避免全量重算</li>
+          <li><strong>三分类</strong> · 需重算 / 需复核 / 仍有效，带因果路径</li>
+          <li><strong>确认</strong> · reviewer 确认清单并写审计</li>
+          <li><strong>人工改判</strong> · 保留原判定、改判人、时间与说明</li>
+          <li><strong>覆盖率</strong> · 已发布结果来源链完整性报告</li>
+        </ol>
+      </article>
+    </div>
+  </section>
+
+  <section class="section" id="deploy">
+    <div class="section-head">
+      <span class="num">05</span>
+      <div>
+        <h2>部署拓扑</h2>
+        <p>开发/演示可以在一台机器上跑 API、worker 和 SQLite；内网 MVP 把数据库换成 PostgreSQL 16，worker 独立进程，CAD 工位保持在 Windows 侧。生产的高可用与对象存储属于演进项。</p>
+      </div>
+    </div>
+    <figure class="diagram">
+      <div class="diagram-scroll">
+        <svg viewBox="0 0 960 390" role="img" aria-label="部署拓扑：浏览器、内网应用主机、PostgreSQL、LDAP 与 CAD 工位">
+          <defs>
+            <marker id="dep-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z"/></marker>
+            <marker id="dep-arrow-copper" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z"/></marker>
+          </defs>
+
+          <rect class="node" x="40" y="80" width="180" height="80"/>
+          <text x="58" y="108">浏览器</text>
+          <text class="sub" x="58" y="129">工作台 / 登录</text>
+
+          <rect class="node" x="280" y="35" width="420" height="315"/>
+          <text x="300" y="60">内网应用主机</text>
+          <text class="sub" x="300" y="77">Windows / Linux</text>
+
+          <rect class="node-core" x="310" y="90" width="360" height="80"/>
+          <text x="328" y="117">Uvicorn · FastAPI</text>
+          <text class="sub" x="328" y="138">/v1 · 141 路由 · RBAC</text>
+          <text class="sub" x="328" y="155">app/v2/main.py</text>
+
+          <rect class="node" x="310" y="200" width="170" height="90"/>
+          <text x="328" y="227">Worker</text>
+          <text class="sub" x="328" y="248">claim / heartbeat</text>
+          <text class="sub" x="328" y="265">retry / recover</text>
+
+          <rect class="node" x="510" y="200" width="160" height="90"/>
+          <text x="528" y="227">data/artifacts</text>
+          <text class="sub" x="528" y="248">SHA-256 文件库</text>
+          <text class="sub" x="528" y="265">原始 / PDF / GDS</text>
+
+          <rect class="node" x="760" y="80" width="170" height="90"/>
+          <text x="778" y="108">PostgreSQL 16</text>
+          <text class="sub" x="778" y="129">56 表 · 0008</text>
+          <text class="sub" x="778" y="146">备份 / 演练</text>
+
+          <rect class="node-ext" x="760" y="220" width="170" height="90"/>
+          <text class="tag" x="778" y="241">EXTERNAL</text>
+          <text x="778" y="262">LDAP / AD</text>
+          <text class="sub" x="778" y="283">登录与组映射</text>
+
+          <rect class="node-ext" x="40" y="250" width="180" height="90"/>
+          <text class="tag" x="58" y="271">EXTERNAL</text>
+          <text x="58" y="292">CAD 工位</text>
+          <text class="sub" x="58" y="313">Core Console</text>
+
+          <path class="edge-dep" d="M220 120 L310 120"/>
+          <text class="edge-label" x="228" y="106">HTTPS</text>
+          <text class="edge-label" x="228" y="136">bearer</text>
+
+          <path class="edge-dep" d="M670 130 L760 130"/>
+          <text class="edge-label" x="682" y="120">SQLAlchemy</text>
+
+          <path class="edge-dep" d="M670 155 C720 155 720 265 760 265"/>
+          <text class="edge-label" x="682" y="238">LDAP 登录</text>
+
+          <path class="edge-dep" d="M480 200 L480 170"/>
+          <text class="edge-label" x="490" y="192">领取 / 回传</text>
+
+          <path class="edge-dep-ext" d="M220 295 C250 295 280 245 310 245"/>
+          <text class="edge-label" x="40" y="242">执行 CAD 作业</text>
+        </svg>
+      </div>
+      <figcaption>生产拓扑的核心是“API 无状态、worker 可重启、文件与数据库可备份”。CAD 仍由授权工位执行；平台只编排作业并校验产物。</figcaption>
+    </figure>
+    <div class="table-scroll" style="margin-top:18px">
+      <table class="env-table">
+        <thead>
+          <tr><th>环境</th><th>API</th><th>数据库</th><th>文件</th><th>Worker</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>开发 / 演示</td><td>Uvicorn 单进程</td><td>SQLite</td><td>本地 data/artifacts</td><td>同机脚本</td></tr>
+          <tr><td>内网 MVP</td><td>Uvicorn（可多进程）</td><td>PostgreSQL 16</td><td>本地或共享卷</td><td>独立进程</td></tr>
+          <tr><td>生产演进</td><td>反代 + 多实例</td><td>PostgreSQL HA</td><td>对象存储适配</td><td>队列 worker</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="section" id="quality">
+    <div class="section-head">
+      <span class="num">06</span>
+      <div>
+        <h2>质量与边界</h2>
+        <p>当前实现已经用 SQLite、浏览器 E2E 和真实 PostgreSQL 16 实例验证；仍需现场资源的项目单独列出，不用演示数据冒充验收数据。</p>
+      </div>
+    </div>
+    <div class="status">
+      <div class="panel">
+        <h3><span class="dot"></span>已验证</h3>
+        <ul>
+          <li><strong>113 项测试</strong>：黄金案例、迁移/审计、API、解析、DRC、CAD 适配、登录、导入、备份、可用性采样。</li>
+          <li><strong>浏览器 E2E</strong>：在 <span class="path">AUTH_REQUIRED=1</span> 下真实登录，覆盖 14 个页签主流程。</li>
+          <li><strong>PostgreSQL 16.16</strong>：0001→0008 实际迁移，57 张表（含 alembic_version），审计触发器生效；种子数据功能冒烟通过。</li>
+          <li><strong>运维</strong>：SQLite 在线备份、PostgreSQL pg_dump/pg_restore、/ready 采样与可用率报告。</li>
+          <li><strong>CI</strong>：GitHub Actions 配置 + 跨平台 <span class="path">ci_local.py</span>。</li>
+        </ul>
+      </div>
+      <div class="panel">
+        <h3><span class="dot dot-copper"></span>仍需现场条件</h3>
+        <ul>
+          <li><strong>真实 SQ-01 测次</strong>：CSV 导入工具已就绪；合成演示明确标注，不作为实测。</li>
+          <li><strong>授权 CAD 工位</strong>：手册与 <span class="path">cad_station_check.py</span> 已就绪；缺 AutoCAD 许可。</li>
+          <li><strong>AD/LDAP 目录</strong>：本地登录、LDAP 组映射和签名 token 已实现；缺单位目录与测试账号。</li>
+          <li><strong>30 天可用性</strong>：采样工具已实现；真实 99.5% 需要按窗口运行。</li>
+          <li><strong>生产容量 / 高可用</strong>：本地 PostgreSQL 已验证；生产 HA 与容量压测属演进项。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <div>核心入口 · platform/app/v2/main.py · platform/app/v2/api.py · platform/app/v2/models.py</div>
+    <div>设计依据 · 系统架构设计 V0.2 · design/01-data-model.md · design/02-api.md · design/03-migrations.md · design/05-implementation-status.md</div>
+    <div>运行与验收 · platform/README.md · design/cad-station-runbook.md · scripts/ci_local.py</div>
+  </footer>
+</div>

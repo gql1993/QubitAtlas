@@ -18,6 +18,7 @@
 | [03-migrations.md](03-migrations.md) | Alembic 迁移策略、阶段脚本、旧数据映射、回滚与测试 | 后端、运维 |
 | [04-golden-cases.md](04-golden-cases.md) | 四个黄金变更案例的输入、期望影响清单和验收断言 | 测试、系统工程、评审 |
 | [05-implementation-status.md](05-implementation-status.md) | 验收项到接口/页面/测试/脚本的实施状态映射与已知边界 | 评审、项目管理、测试 |
+| [architecture-overview.html](architecture-overview.html) | 单页软件架构总览：上下文、模块、数据、运行流、部署与边界 | 评审、研发、运维 |
 | [cad-station-runbook.md](cad-station-runbook.md) | Windows CAD 工位接入、包装脚本、验收步骤与常见失败 | CAD 管理员、运维 |
 | [fixtures/sq01-golden-cases.json](fixtures/sq01-golden-cases.json) | 黄金案例的样例数据与期望结果 | 测试、演示 |
 
