@@ -1186,6 +1186,7 @@
           <div class="muted">${(revision.files || []).map((file) => `${esc(file.filename)} (${esc(file.role)})`).join('；') || '无文件'}</div>
           <div class="actions">
             <button type="button" data-action="inspect-delivery" data-revision="${esc(revision.id)}">解析文件</button>
+            <button type="button" data-action="checks-delivery" data-revision="${esc(revision.id)}">核验记录</button>
             <button type="button" data-action="auto-check-delivery" data-revision="${esc(revision.id)}">自动核验</button>
             <button type="button" data-action="layer-check-delivery" data-revision="${esc(revision.id)}">层表比对</button>
             <button type="button" data-action="port-check-delivery" data-revision="${esc(revision.id)}">端口比对</button>
@@ -1323,7 +1324,8 @@
     'inspect-delivery': { path: 'inspection', title: '文件解析', method: 'GET' },
     'auto-check-delivery': { path: 'auto-check', title: '自动核验建议', method: 'POST' },
     'layer-check-delivery': { path: 'layer-check', title: '层表比对', method: 'GET' },
-    'port-check-delivery': { path: 'port-check', title: '端口比对', method: 'GET' }
+    'port-check-delivery': { path: 'port-check', title: '端口比对', method: 'GET' },
+    'checks-delivery': { path: 'checks', title: '核验记录', method: 'GET' }
   };
 
   function renderDeliveryReport() {

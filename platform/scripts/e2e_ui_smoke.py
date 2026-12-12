@@ -454,6 +454,12 @@ def main() -> None:
                 page.wait_for_function(
                     "document.getElementById('delivery-detail').textContent.includes('verified')"
                 )
+                page.click(
+                    '#delivery-detail button[data-action="checks-delivery"]'
+                )
+                page.wait_for_function(
+                    "document.getElementById('inspection-result').textContent.includes('accept')"
+                )
 
                 layout = gdstk.Library(unit=1e-6, precision=1e-9)
                 top = layout.new_cell("TOP")

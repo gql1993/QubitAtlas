@@ -100,6 +100,22 @@ def test_design_delivery_upload_and_accept(tmp_path):
     assert detail.json()["delivery"]["status"] == "verified"
     assert len(detail.json()["revisions"][0]["files"]) == 2
 
+    stored_checks = client.get(
+        f"/v1/design-delivery-revisions/{revision_id}/checks"
+    )
+    assert stored_checks.status_code == 200, stored_checks.text
+    reviews = stored_checks.json()["reviews"]
+    assert len(reviews) == 1
+    assert reviews[0]["decision"] == "accept"
+    assert reviews[0]["note"] == "核验通过"
+    assert reviews[0]["checks"] == checks
+    assert {
+        item["code"] for item in reviews[0]["items"]
+    } == set(checks)
+    assert client.get(
+        "/v1/design-delivery-revisions/DREV-MISSING/checks"
+    ).status_code == 404
+
 
 def test_design_delivery_partial_checks_and_reject(tmp_path):
     client = _client(tmp_path)

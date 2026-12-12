@@ -136,6 +136,7 @@ python -m uvicorn app.v2.main:app --host 127.0.0.1 --port 8766
 | `GET` | `/v1/design-deliveries/{id}` | 交付详情、修订与文件 |
 | `POST` | `/v1/design-deliveries/{id}/revisions` | 上传交付文件包（multipart，多文件） |
 | `POST` | `/v1/design-delivery-revisions/{id}/validate` | 来源/单位/层表/TOPCELL/端口/差异六项核验 |
+| `GET` | `/v1/design-delivery-revisions/{id}/checks` | 查询交付修订的核验记录与检查项 |
 | `GET` | `/v1/design-delivery-revisions/{id}/inspection` | 解析 DXF/GDS：单位、图层、TOPCELL、范围；DWG 明确标记不支持 |
 | `POST` | `/v1/design-delivery-revisions/{id}/auto-check` | 基于文件解析生成 source/units/layers/topcell 自动检查建议 |
 | `GET` | `/v1/design-delivery-revisions/{id}/layer-check` | 对比声明层表与 GDS 实际层号/数据类型 |
@@ -269,7 +270,7 @@ python scripts/upload_100mb_check.py
 python scripts/e2e_ui_smoke.py
 ```
 
-`e2e_ui_smoke.py` 使用 Playwright 驱动本机 Chrome：打开 `/ui/`、验证对象追溯、对象新增与修订核验、创建并核验跨对象端口与连接、创建模型合同、核验交付边并查看交付链、通过页面新增图纸、创建试验配方并完成两轮核验、上传初始源文件、四项核验、创建变更单、回传变更文件、再次核验、创建并冻结基线、上传 PDF 并发布，刷新页面验证发布记录可恢复，在交付页创建芯片设计交付、上传 DXF 与 GDS、解析文件、运行自动核验与 GDS DRC 并完成六项核验，在仿真页运行 scqubits Transmon 求解并排队异步作业，在作业页查看事件时间线、取消作业并执行超时恢复，创建并批准基准算例后复算偏差，在测次页保存 `flux_phi0` 条件、运行预测—实测对照并登记/核验拟合结果，在参数页创建并裁决参数字典条目、登记并批准标定记录，在主数据页完成需求修订、核验、分配、BOM 录入与对象定义创建，并用模板创建对象实例，最后在变更影响页创建变更单、计算影响清单、确认并人工改判条目，并在审计页按动作查询审计事件、查看已发布结果来源链覆盖率。
+`e2e_ui_smoke.py` 使用 Playwright 驱动本机 Chrome：打开 `/ui/`、验证对象追溯、对象新增与修订核验、创建并核验跨对象端口与连接、创建模型合同、核验交付边并查看交付链、通过页面新增图纸、创建试验配方并完成两轮核验、上传初始源文件、四项核验、创建变更单、回传变更文件、再次核验、创建并冻结基线、上传 PDF 并发布，刷新页面验证发布记录可恢复，在交付页创建芯片设计交付、上传 DXF 与 GDS、解析文件、运行自动核验与 GDS DRC、完成六项核验并查看核验记录，在仿真页运行 scqubits Transmon 求解并排队异步作业，在作业页查看事件时间线、取消作业并执行超时恢复，创建并批准基准算例后复算偏差，在测次页保存 `flux_phi0` 条件、运行预测—实测对照并登记/核验拟合结果，在参数页创建并裁决参数字典条目、登记并批准标定记录，在主数据页完成需求修订、核验、分配、BOM 录入与对象定义创建，并用模板创建对象实例，最后在变更影响页创建变更单、计算影响清单、确认并人工改判条目，并在审计页按动作查询审计事件、查看已发布结果来源链覆盖率。
 
 CI 配置位于 [.github/workflows/ci.yml](../.github/workflows/ci.yml)：Ubuntu 上运行完整 pytest，在独立 job 中安装 Playwright Chromium 后运行浏览器 E2E，并启动 PostgreSQL 16 服务运行迁移演练。
 

@@ -4245,6 +4245,58 @@ def create_v2_app(
             "checks": payload.checks,
         }
 
+    @app.get("/v1/design-delivery-revisions/{revision_id}/checks")
+    def get_delivery_revision_checks(
+        revision_id: str, session: Session = Depends(_db)
+    ):
+        revision = session.get(m.DesignDeliveryRevision, revision_id)
+        if revision is None:
+            raise HTTPException(
+                status_code=404, detail="delivery revision not found"
+            )
+        reviews = session.scalars(
+            select(m.ReviewRecord)
+            .where(
+                m.ReviewRecord.entity_type == "design_delivery_revision",
+                m.ReviewRecord.entity_id == revision_id,
+            )
+            .order_by(m.ReviewRecord.created_at, m.ReviewRecord.id)
+        ).all()
+        review_ids = [review.id for review in reviews]
+        items = (
+            session.scalars(
+                select(m.CheckItem)
+                .where(m.CheckItem.review_id.in_(review_ids))
+                .order_by(m.CheckItem.check_code)
+            ).all()
+            if review_ids
+            else []
+        )
+        items_by_review: dict[str, list[dict[str, Any]]] = {}
+        for item in items:
+            items_by_review.setdefault(item.review_id, []).append(
+                {
+                    "code": item.check_code,
+                    "result": item.result,
+                    "details": item.details,
+                }
+            )
+        return {
+            "revision_id": revision_id,
+            "reviews": [
+                {
+                    "id": review.id,
+                    "decision": review.decision,
+                    "reviewer": review.reviewer,
+                    "note": review.note,
+                    "checks": review.checks,
+                    "items": items_by_review.get(review.id, []),
+                    "created_at": review.created_at,
+                }
+                for review in reviews
+            ],
+        }
+
     @app.get("/v1/design-deliveries/{delivery_id}")
     def get_design_delivery(delivery_id: str, session: Session = Depends(_db)):
         delivery = session.get(m.DesignDelivery, delivery_id)
