@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import shutil
+
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
@@ -50,6 +52,23 @@ def test_project_list_and_detail(tmp_path):
         client.get("/v1/projects", params={"status": "archived"}).json()["items"]
         == []
     )
+
+
+def test_readiness_reports_database_and_storage(tmp_path):
+    client, _ = _client(tmp_path)
+    ready = client.get("/v1/ready")
+    assert ready.status_code == 200, ready.text
+    body = ready.json()
+    assert body["status"] == "ready"
+    assert body["checks"] == {"database": "ok", "storage": "ok"}
+
+    storage_tmp = client.app.state.storage.tmp
+    shutil.rmtree(storage_tmp)
+    degraded = client.get("/v1/ready")
+    assert degraded.status_code == 503
+    assert degraded.json()["status"] == "degraded"
+    assert degraded.json()["checks"]["storage"].startswith("error:")
+    assert degraded.json()["checks"]["database"] == "ok"
 
 
 def test_health_and_golden_impact(tmp_path):

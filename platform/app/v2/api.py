@@ -21,7 +21,7 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Respon
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import func, or_, select, text, update
 from sqlalchemy.orm import Session
 
 from app.compute import run_rabi, run_transmon
@@ -2162,6 +2162,31 @@ def create_v2_app(
     @app.get("/v1/health")
     def health():
         return {"status": "ok", "version": "1.0.0"}
+
+    @app.get("/v1/ready")
+    def ready(response: Response):
+        checks: dict[str, str] = {}
+        try:
+            with sessions() as session:
+                session.execute(text("SELECT 1"))
+            checks["database"] = "ok"
+        except Exception as exc:  # noqa: BLE001 - report readiness, do not crash
+            checks["database"] = f"error: {type(exc).__name__}"
+        try:
+            probe = storage.tmp / ".ready"
+            probe.write_text("ok", encoding="utf-8")
+            probe.unlink()
+            checks["storage"] = "ok"
+        except OSError as exc:
+            checks["storage"] = f"error: {type(exc).__name__}"
+        healthy = all(value == "ok" for value in checks.values())
+        if not healthy:
+            response.status_code = 503
+        return {
+            "status": "ready" if healthy else "degraded",
+            "checks": checks,
+            "version": "1.0.0",
+        }
 
     @app.post("/v1/auth/login")
     def login(payload: LoginRequest, session: Session = Depends(_db)):

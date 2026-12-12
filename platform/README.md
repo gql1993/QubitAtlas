@@ -81,13 +81,14 @@ python -m uvicorn app.v2.main:app --host 127.0.0.1 --port 8766
 
 `seed_v2_demo.py` 可重复执行：数据库已有工程对象时会跳过导入。
 
-当前完整测试集为 **107 项通过**：原有 14 项 MVP 测试、5 项黄金案例/影响结构测试、5 项迁移与审计不可变测试、76 项 `/v1` API/UI/解析/差异/DRC/CAD/主数据/登录测试、3 项内容寻址存储测试、3 项数据库备份/恢复测试、1 项 PostgreSQL DDL 编译测试。现有 `data/platform.sqlite3` 的迁移副本已验证：22 个对象、22 个对象修订、12 个端口、6 条连接、6 个模型合同、5 条交付边、4 张图纸、2 个候选修订、2 个文件均进入目标表；16 张旧表仍以 `legacy_*` 保留。`0003` 校验通过后，删除 `legacy_*` 仍需单独审批，不在自动迁移中执行。
+当前完整测试集为 **113 项通过**：原有 14 项 MVP 测试、5 项黄金案例/影响结构测试、5 项迁移与审计不可变测试、82 项 `/v1` API/UI/解析/差异/DRC/CAD/主数据/登录/导入/可用性测试、3 项内容寻址存储测试、3 项数据库备份/恢复测试、1 项 PostgreSQL DDL 编译测试。现有 `data/platform.sqlite3` 的迁移副本已验证：22 个对象、22 个对象修订、12 个端口、6 条连接、6 个模型合同、5 条交付边、4 张图纸、2 个候选修订、2 个文件均进入目标表；16 张旧表仍以 `legacy_*` 保留。`0003` 校验通过后，删除 `legacy_*` 仍需单独审批，不在自动迁移中执行。
 
 `/v1` API 当前端点：
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | `GET` | `/v1/health` | 健康检查 |
+| `GET` | `/v1/ready` | 就绪检查（数据库连通 + 文件库可写） |
 | `POST` | `/v1/auth/login` | 本地用户/LDAP 登录并签发短期 token |
 | `GET` | `/v1/auth/me` | 当前 principal 与角色 |
 | `GET` | `/v1/projects` | 项目列表（含对象/图纸/需求/配置数量） |
@@ -332,6 +333,47 @@ Copy-Item .env.example .env
 - `ci_local.ps1` 依次运行 pytest、JavaScript 语法检查、CI YAML 校验、浏览器 E2E（可跳过）和可选的 PostgreSQL 演练。脚本执行需符合单位 PowerShell 执行策略。
 
 worker 轮询 queued 作业：仿真作业调用内置执行端点；CAD 作业在未配置许可适配器时明确标记阻塞，不伪造 PDF。100 MiB 脚本以 1 MiB 分块流式写入并按 SHA-256 回读校验。
+
+### 测次导入
+
+真实 SQ-01 测次可导出为带 `# key=value` 元数据头的 CSV，然后导入目标库：
+
+```powershell
+python scripts/import_measurement_v2.py --file data/sq01_run.csv
+```
+
+元数据至少包含 `object_id`、`sample_serial`、`measured_at`（ISO 8601 带时区）、`temperature_k`、`reference_plane`；`kind`、`power_dbm`、`flux_phi0`、`synthetic`、`notes` 可选。原始文件按 SHA-256 保存并关联测次。样例：
+
+```text
+# object_id=OBJ-Q1
+# sample_serial=SQ01-A01-001
+# kind=spectroscopy
+# measured_at=2026-12-12T08:00:00Z
+# temperature_k=0.018
+# power_dbm=-112.0
+# reference_plane=QPU 封装输入
+# flux_phi0=0.5
+frequency_ghz,amplitude
+5.000000,0.997
+```
+
+没有现场数据时可用 `--synthetic-demo` 生成**明确标注 synthetic 的演示数据**，仅用于流程演练，不得当作真实测量：
+
+```powershell
+python scripts/import_measurement_v2.py --synthetic-demo --file demo.csv
+```
+
+### 可用性采样
+
+`GET /v1/ready` 检查数据库连通与文件库可写。30 天可用性用采样脚本积累，逐条写入 JSONL：
+
+```powershell
+python scripts/availability_probe.py probe --url http://127.0.0.1:8766/v1/ready `
+  --interval 60 --out availability.jsonl
+python scripts/availability_probe.py report --file availability.jsonl
+```
+
+`report` 输出样本数、失败数、可用率与 P50/P95 延迟。真实 99.5% 结论需要按目标窗口持续采样，脚本本身不预置 30 天数据。
 
 数据库备份与恢复（SQLite 使用在线备份 API，PostgreSQL 需要 `pg_dump`/`pg_restore`）：
 
