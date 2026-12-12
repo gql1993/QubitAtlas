@@ -2516,7 +2516,11 @@
       node.classList.toggle('selected', node.dataset.job === id);
     });
     try {
-      const job = await api(`/jobs/${encodeURIComponent(id)}`);
+      const [job, events] = await Promise.all([
+        api(`/jobs/${encodeURIComponent(id)}`),
+        api(`/jobs/${encodeURIComponent(id)}/events`)
+      ]);
+      const eventItems = events.items || [];
       const parts = [];
       parts.push(`<div class="row"><strong>${esc(job.type)} · <code>${esc(job.id)}</code></strong><span class="badge ${job.status === 'completed' ? 'green' : job.status === 'failed' ? 'red' : 'orange'}">${esc(job.status)}</span></div>`);
       parts.push(`<div class="row"><span>项目 / 工具</span><span>${esc(job.project_id)} · ${esc(job.tool_id || '—')}</span></div>`);
@@ -2533,6 +2537,11 @@
       if (actions.length) {
         parts.push(`<div class="actions">${actions.join('')}</div>`);
       }
+      parts.push(`<h3>事件 (${eventItems.length})</h3>`);
+      parts.push(eventItems.length
+        ? `<ul>${eventItems.map((item) => `
+          <li><code>${esc(item.action)}</code> · ${esc(item.occurred_at)} · ${esc(item.actor_id || '—')}${item.reason ? ` · ${esc(item.reason)}` : ''}</li>`).join('')}</ul>`
+        : '<p class="muted">暂无事件。</p>');
       parts.push(`<h3>参数</h3><pre>${esc(JSON.stringify(job.parameters || {}, null, 2))}</pre>`);
       $('job-detail').innerHTML = parts.join('');
     } catch (error) {

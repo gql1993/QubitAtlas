@@ -4647,6 +4647,34 @@ def create_v2_app(
     def get_job(job_id: str, session: Session = Depends(_db)):
         return _job_payload(_job_or_404(session, job_id))
 
+    @app.get("/v1/jobs/{job_id}/events")
+    def list_job_events(job_id: str, session: Session = Depends(_db)):
+        _job_or_404(session, job_id)
+        events = session.scalars(
+            select(m.AuditEvent)
+            .where(
+                m.AuditEvent.entity_type == "job",
+                m.AuditEvent.entity_id == job_id,
+            )
+            .order_by(m.AuditEvent.occurred_at, m.AuditEvent.id)
+        ).all()
+        return {
+            "items": [
+                {
+                    "id": event.id,
+                    "occurred_at": event.occurred_at,
+                    "action": event.action,
+                    "actor_id": event.actor_id,
+                    "result": event.result,
+                    "reason": event.reason,
+                    "before_revision": event.before_revision,
+                    "after_revision": event.after_revision,
+                    "metadata": event.metadata_,
+                }
+                for event in events
+            ]
+        }
+
     @app.post("/v1/jobs/{job_id}/claim")
     def claim_job(job_id: str, session: Session = Depends(_db)):
         job = _job_or_404(session, job_id)

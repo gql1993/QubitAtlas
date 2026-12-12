@@ -99,6 +99,12 @@ def test_job_lifecycle_and_idempotency(tmp_path):
     assert listed.status_code == 200
     assert any(item["id"] == job["id"] for item in listed.json()["items"])
 
+    events = client.get(f"/v1/jobs/{job['id']}/events")
+    assert events.status_code == 200, events.text
+    actions = [item["action"] for item in events.json()["items"]]
+    assert {"create_job", "claim_job", "complete_job"} <= set(actions)
+    assert client.get("/v1/jobs/JOB-MISSING/events").status_code == 404
+
 
 def test_job_failure_block_and_cancel(tmp_path):
     client = _client(tmp_path)

@@ -548,6 +548,9 @@ def main() -> None:
                 page.wait_for_function(
                     "document.getElementById('job-detail').textContent.includes('cancelled')"
                 )
+                page.wait_for_function(
+                    "document.getElementById('job-detail').textContent.includes('cancel_job')"
+                )
                 page.click("#recover-jobs")
                 page.wait_for_function(
                     "document.getElementById('toast').textContent.includes('已恢复')"
