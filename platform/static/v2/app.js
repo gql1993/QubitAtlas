@@ -57,7 +57,7 @@
 
   // Monotonic render tokens: an in-flight fetch must not repaint the detail
   // panel after a newer selection (or after the user started editing it).
-  const renderSeq = { requirement: 0, configuration: 0, definition: 0, change: 0, simulation: 0, delivery: 0, port: 0, parameter: 0, benchmark: 0, contract: 0 };
+  const renderSeq = { trace: 0, requirement: 0, configuration: 0, definition: 0, change: 0, simulation: 0, delivery: 0, port: 0, parameter: 0, benchmark: 0, contract: 0 };
 
   let toastTimer;
   function toast(message, isError = false) {
@@ -161,11 +161,18 @@
 
   async function showTrace(id) {
     state.selectedObject = id;
+    const seq = ++renderSeq.trace;
     document.querySelectorAll('[data-object]').forEach((node) => {
       node.classList.toggle('selected', node.dataset.object === id);
     });
     try {
-      const trace = await api(`/objects/${encodeURIComponent(id)}/trace`);
+      const [trace, revisions] = await Promise.all([
+        api(`/objects/${encodeURIComponent(id)}/trace`),
+        api(`/objects/${encodeURIComponent(id)}/revisions`)
+      ]);
+      if (seq !== renderSeq.trace) return;
+      const revisionItems = revisions.items || [];
+      const candidate = revisionItems.find((item) => item.status === 'candidate');
       const parts = [];
       parts.push(`<div class="crumb">${trace.ancestors.map((item) => esc(item.name)).concat(esc(trace.object.name)).join(' / ')}</div>`);
       parts.push(`<div class="row"><strong>${esc(trace.object.name)}</strong><span class="badge blue">L${esc(trace.object.level)} · ${esc(trace.object.kind)}</span></div>`);
@@ -174,6 +181,25 @@
         parts.push(`<div class="row"><span>对象定义</span><code>${esc(trace.object.definition_id)}</code></div>`);
       }
       parts.push(`<div class="row"><span>来源链</span>${trace.provenance.complete ? '<span class="badge green">完整</span>' : `<span class="badge orange">缺 ${trace.provenance.missing.length} 项</span>`}</div>`);
+
+      parts.push(`<h3>修订历史 (${revisionItems.length})</h3>`);
+      parts.push(revisionItems.length ? `<ul>${revisionItems.map((item) => `
+        <li><code>${esc(item.id)}</code> · #${esc(item.revision_no)} · ${esc(item.name)} · <span class="badge ${item.status === 'current' ? 'green' : 'orange'}">${esc(item.status)}</span></li>`).join('')}</ul>` : '<p class="muted">暂无修订。</p>');
+      if (candidate) {
+        parts.push(`
+          <form class="form" data-action="review-object-revision" data-object="${esc(id)}" data-revision="${esc(candidate.id)}">
+            <div class="field"><label>核验结论</label><select name="decision"><option value="accept">通过</option><option value="reject">退回</option></select></div>
+            <div class="field"><label>说明</label><input name="note" maxlength="2000"></div>
+            <div class="actions"><button type="submit" class="primary">提交核验</button></div>
+          </form>`);
+      }
+      parts.push(`
+        <form class="form" data-action="add-object-revision" data-object="${esc(id)}">
+          <div class="field"><label>名称</label><input name="name" maxlength="200" placeholder="沿用当前名称"></div>
+          <div class="field"><label>摘要</label><textarea name="summary" maxlength="2000"></textarea></div>
+          <div class="field"><label>属性 JSON</label><textarea name="attributes">{}</textarea></div>
+          <div class="actions"><button type="submit">新增候选修订</button></div>
+        </form>`);
 
       const section = (title, items, render) => {
         parts.push(`<h3>${title} (${items.length})</h3>`);
@@ -191,7 +217,43 @@
       section('依赖边', trace.dependencies || [], (item) => `<li>${esc(item.source_id)} → ${esc(item.target_id)} · ${esc(item.edge_type)} · ${esc(item.status)}</li>`);
       $('trace').innerHTML = parts.join('');
     } catch (error) {
+      if (seq !== renderSeq.trace) return;
       $('trace').innerHTML = `<p class="empty">${esc(error.message)}</p>`;
+      toast(error.message, true);
+    }
+  }
+
+  async function handleObjectDetailSubmit(event) {
+    const form = event.target;
+    const action = form.dataset.action;
+    if (!['review-object-revision', 'add-object-revision'].includes(action)) return;
+    event.preventDefault();
+    const submit = form.querySelector('[type="submit"]');
+    if (submit) submit.disabled = true;
+    const objectId = form.dataset.object;
+    try {
+      if (action === 'review-object-revision') {
+        await apiPost(`/object-revisions/${encodeURIComponent(form.dataset.revision)}/review`, {
+          decision: form.elements.decision.value,
+          note: form.elements.note.value
+        });
+        toast('对象修订核验已提交。');
+      } else {
+        let attributes;
+        try {
+          attributes = JSON.parse(form.elements.attributes.value || '{}');
+        } catch {
+          throw new Error('对象属性必须是合法 JSON');
+        }
+        const payload = { summary: form.elements.summary.value, attributes };
+        if (form.elements.name.value.trim()) payload.name = form.elements.name.value.trim();
+        await apiPost(`/objects/${encodeURIComponent(objectId)}/revisions`, payload);
+        toast('对象候选修订已创建。');
+      }
+      await loadObjects();
+      await showTrace(objectId);
+    } catch (error) {
+      if (submit) submit.disabled = false;
       toast(error.message, true);
     }
   }
@@ -2345,6 +2407,7 @@
     const button = event.target.closest('[data-object]');
     if (button) showTrace(button.dataset.object);
   });
+  $('trace').addEventListener('submit', handleObjectDetailSubmit);
   document.getElementById('drawing-list').addEventListener('click', (event) => {
     const button = event.target.closest('[data-drawing]');
     if (button) showDrawing(button.dataset.drawing);

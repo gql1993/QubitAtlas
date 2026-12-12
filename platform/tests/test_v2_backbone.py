@@ -96,6 +96,14 @@ def test_object_create_revision_and_review(tmp_path):
     assert detail.status_code == 200
     assert detail.json()["object"]["current_revision_id"] == second_revision_id
 
+    listed = client.get(f"/v1/objects/{object_id}/revisions")
+    assert listed.status_code == 200, listed.text
+    assert [
+        (item["revision_no"], item["status"])
+        for item in listed.json()["items"]
+    ] == [(1, "superseded"), (2, "current")]
+    assert client.get("/v1/objects/OBJ-MISSING/revisions").status_code == 404
+
     with client.app.state.sessions() as session:
         revisions = session.scalars(
             select(ObjectRevision)

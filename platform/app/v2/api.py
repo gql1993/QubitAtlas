@@ -2799,6 +2799,24 @@ def create_v2_app(
             ],
         }
 
+    @app.get("/v1/objects/{object_id}/revisions")
+    def list_object_revisions(
+        object_id: str, session: Session = Depends(_db)
+    ):
+        obj = session.get(m.Object, object_id)
+        if obj is None:
+            raise HTTPException(status_code=404, detail="object not found")
+        revisions = session.scalars(
+            select(m.ObjectRevision)
+            .where(m.ObjectRevision.object_id == object_id)
+            .order_by(m.ObjectRevision.revision_no)
+        ).all()
+        return {
+            "items": [
+                _object_revision_payload(revision) for revision in revisions
+            ]
+        }
+
     @app.post("/v1/objects/{object_id}/revisions", status_code=201)
     def create_object_revision(
         object_id: str,

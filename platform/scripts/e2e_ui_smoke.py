@@ -119,6 +119,32 @@ def main() -> None:
                 page.wait_for_function(
                     "document.getElementById('trace').textContent.includes('E2E 验证对象')"
                 )
+                page.wait_for_selector(
+                    '#trace form[data-action="review-object-revision"]'
+                )
+                page.click(
+                    '#trace form[data-action="review-object-revision"] button[type="submit"]'
+                )
+                page.wait_for_function(
+                    "document.getElementById('trace').textContent.includes('current')"
+                )
+                page.fill(
+                    '#trace form[data-action="add-object-revision"] textarea[name="attributes"]',
+                    '{"Ic_A": 1e-5}',
+                )
+                page.click(
+                    '#trace form[data-action="add-object-revision"] button[type="submit"]'
+                )
+                page.wait_for_selector(
+                    '#trace form[data-action="review-object-revision"]'
+                )
+                page.click(
+                    '#trace form[data-action="review-object-revision"] button[type="submit"]'
+                )
+                page.wait_for_selector(
+                    '#trace form[data-action="review-object-revision"]',
+                    state="detached",
+                )
 
                 page.click('[data-view="interfaces"]')
                 page.wait_for_selector("#new-port")
