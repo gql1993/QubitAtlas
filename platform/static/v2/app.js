@@ -274,8 +274,9 @@
       overviewKpi('需求', data.requirements.length, `${pendingRequirements} 条待核验`),
       overviewKpi('设计交付', data.deliveries.length, `${realDeliveries} 个真实包`),
     ].join('');
+    const project = data.project || {};
     $('overview-status').innerHTML = `
-      <span class="badge green">PRJ-SQ01</span>
+      <span class="badge green">${esc(project.id || state.project)}</span>
       <span>${data.objects.length} 对象 · ${data.drawings.length} 图纸</span>
       <span>${pendingRequirements} 条需求待核验</span>`;
   }
@@ -311,7 +312,8 @@
 
   async function loadOverview() {
     try {
-      const [objects, drawings, requirements, recipes, deliveries, simulations, measurements, benchmarks, bom] = await Promise.all([
+      const [project, objects, drawings, requirements, recipes, deliveries, simulations, measurements, benchmarks, bom] = await Promise.all([
+        api(`/projects/${encodeURIComponent(state.project)}`),
         api(`/objects?project_id=${encodeURIComponent(state.project)}`),
         api(`/drawings?project_id=${encodeURIComponent(state.project)}`),
         api(`/requirements?project_id=${encodeURIComponent(state.project)}`),
@@ -324,8 +326,11 @@
       ]);
       state.objects = objects.items || [];
       state.drawings = drawings.items || [];
+      $('overview-eyebrow').textContent = `${project.code} · 项目总览`;
+      $('overview-title').textContent = project.name;
       renderOverviewTopology();
       renderOverviewKpis({
+        project,
         objects: state.objects,
         drawings: state.drawings,
         requirements: requirements.items || [],
