@@ -182,13 +182,13 @@
         <g class="topo-node" data-object="OBJ-CHIP">
           <rect x="38" y="38" width="250" height="42" fill="transparent" pointer-events="all"/>
           <text x="44" y="52">SQ-01 单比特芯片</text>
-          <text class="sub" x="44" y="68">CHIP · L2 · 点击查看追溯</text>
+          <text class="sub" x="44" y="68">芯片 · L2 · 点击查看追溯</text>
         </g>
 
         <g class="topo-node" data-object="OBJ-Q1">
           <rect class="shape" x="80" y="100" width="300" height="190" rx="10"/>
           <text x="230" y="126" text-anchor="middle">Q1 可调量子比特</text>
-          <text class="sub" x="230" y="142" text-anchor="middle">Transmon · L3</text>
+          <text class="sub" x="230" y="142" text-anchor="middle">Transmon 单比特 · L3</text>
           <path class="topo-wire" d="M120 200 H170"/>
           <path class="topo-wire" d="M120 180 V220"/>
           <path class="topo-wire" d="M132 180 V220"/>
@@ -196,7 +196,7 @@
           <path class="topo-wire" d="M170 200 H190"/>
           <g class="topo-node" data-object="OBJ-SQUID">
             <path class="shape" d="M190 160 H300 V230 H190 Z"/>
-            <text class="sub" x="310" y="196">SQUID · L4</text>
+            <text class="sub" x="245" y="262" text-anchor="middle">双结 SQUID · L4</text>
           </g>
           <g class="topo-node topo-junction" data-object="OBJ-JJA">
             <rect class="shape" x="232" y="150" width="26" height="20"/>
@@ -213,7 +213,7 @@
         <g class="topo-node" data-object="OBJ-R1">
           <rect class="shape" x="520" y="120" width="230" height="140" rx="10"/>
           <text x="635" y="146" text-anchor="middle">R1 读出谐振腔</text>
-          <text class="sub" x="635" y="162" text-anchor="middle">Resonator · L3</text>
+          <text class="sub" x="635" y="162" text-anchor="middle">读出谐振腔 · L3</text>
           <path class="topo-wire" d="M555 210 H580 V180 H610 V240 H640 V180 H670 V210 H690"/>
         </g>
         <path class="topo-wire" d="M380 200 H520" marker-end="url(#topo-arrow)"/>
@@ -229,20 +229,20 @@
         <path class="topo-wire" d="M250 300 V260"/>
         <path class="topo-wire" d="M560 300 V260 H600"/>
         <path class="topo-wire" d="M700 300 V260 H670"/>
-        <text class="topo-label" x="120" y="322" text-anchor="end">XY IN</text>
-        <text class="topo-label" x="260" y="322" text-anchor="start">Z / Φ</text>
-        <text class="topo-label" x="550" y="322" text-anchor="end">READ IN</text>
-        <text class="topo-label" x="710" y="322" text-anchor="start">READ OUT</text>
+        <text class="topo-label" x="120" y="322" text-anchor="end">XY 输入</text>
+        <text class="topo-label" x="260" y="322" text-anchor="start">Z / 磁通</text>
+        <text class="topo-label" x="550" y="322" text-anchor="end">读出输入</text>
+        <text class="topo-label" x="710" y="322" text-anchor="start">读出输出</text>
 
         <g class="topo-node" data-object="OBJ-CONTROL">
           <rect class="shape" x="50" y="362" width="230" height="48" rx="8"/>
           <text x="165" y="384" text-anchor="middle">测控机架 XY / Z</text>
-          <text class="sub" x="165" y="400" text-anchor="middle">CONTROL · L1</text>
+          <text class="sub" x="165" y="400" text-anchor="middle">测控分系统 · L1</text>
         </g>
         <g class="topo-node" data-object="OBJ-ACQ">
           <rect class="shape" x="520" y="362" width="330" height="48" rx="8"/>
           <text x="685" y="384" text-anchor="middle">采集与解调</text>
-          <text class="sub" x="685" y="400" text-anchor="middle">ACQ · L2</text>
+          <text class="sub" x="685" y="400" text-anchor="middle">采集分系统 · L2</text>
         </g>
         <path class="topo-wire" d="M130 362 V310" marker-end="url(#topo-arrow)"/>
         <path class="topo-wire" d="M250 362 V310" marker-end="url(#topo-arrow)"/>
