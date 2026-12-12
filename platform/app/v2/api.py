@@ -138,6 +138,10 @@ class ReleaseCreate(BaseModel):
     tool_version: str | None = Field(default=None, max_length=80)
 
 
+class ReleaseWithdrawRequest(BaseModel):
+    note: str = Field(min_length=1, max_length=2000)
+
+
 class ObjectCreate(BaseModel):
     id: str | None = Field(default=None, max_length=80)
     project_id: str = Field(min_length=1, max_length=80)
@@ -2629,6 +2633,33 @@ def create_v2_app(
             "publish_drawing_release",
             "drawing_release",
             release.id,
+            actor_id=actor.principal_id,
+        )
+        session.commit()
+        session.refresh(release)
+        return _release_payload(release)
+
+    @app.post("/v1/drawing-releases/{release_id}/withdraw")
+    def withdraw_release(
+        release_id: str,
+        payload: ReleaseWithdrawRequest,
+        session: Session = Depends(_db),
+        actor: Actor = Depends(require_roles("reviewer", "admin")),
+    ):
+        release = session.get(m.DrawingRelease, release_id)
+        if release is None:
+            raise HTTPException(status_code=404, detail="drawing release not found")
+        if release.status != "published":
+            raise HTTPException(
+                status_code=409, detail="only a published release can be withdrawn"
+            )
+        release.status = "withdrawn"
+        _audit(
+            session,
+            "withdraw_drawing_release",
+            "drawing_release",
+            release.id,
+            payload.note.strip(),
             actor_id=actor.principal_id,
         )
         session.commit()

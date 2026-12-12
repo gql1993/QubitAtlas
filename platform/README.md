@@ -72,7 +72,7 @@ python -m uvicorn app.v2.main:app --host 127.0.0.1 --port 8766
 
 浏览器打开 `http://127.0.0.1:8766/ui/` 使用 V0.2 工作台：
 
-- 对象新增、修订核验与追溯、对象定义模板、端口与跨对象连接、模型合同与交付链、图纸台账、设计交付台账、仿真运行、基准复算、测次与拟合核验、参数字典/裁决/标定、需求与 BOM 主数据、变更影响、作业队列与控制、审计查询与来源链覆盖率；
+- 对象新增、修订核验与追溯、对象定义模板、端口与跨对象连接、模型合同与交付链、图纸台账与发布/撤回、设计交付台账、仿真运行、基准复算、测次与拟合核验、参数字典/裁决/标定、需求与 BOM 主数据、变更影响、作业队列与控制、审计查询与来源链覆盖率；
 - 新增图纸、上传初始源文件、创建变更单、上传变更回传、四项核验；
 - 创建并冻结输入基线、创建发布记录、上传外部 CAD PDF、发布；
 - 刷新页面后按当前修订恢复发布记录和状态；
@@ -205,6 +205,7 @@ python -m uvicorn app.v2.main:app --host 127.0.0.1 --port 8766
 | `POST` | `/v1/drawing-releases/{id}/cad-jobs` | 为发布记录创建 CAD 作业 |
 | `POST` | `/v1/jobs/{id}/complete-cad` | CAD worker 回传 PDF 并完成作业 |
 | `POST` | `/v1/drawing-releases/{id}/publish` | 签认并发布；发布前强制检查来源链 |
+| `POST` | `/v1/drawing-releases/{id}/withdraw` | reviewer 撤回已发布图纸并写审计（须填归因） |
 | `GET` | `/v1/drawing-releases/{id}` | 查询发布记录 |
 | `GET` | `/v1/provenance/{entity_type}/{entity_id}` | 查询来源链及完整性 |
 | `GET` | `/v1/provenance/coverage` | 已发布结果来源链覆盖率（reviewer/admin） |

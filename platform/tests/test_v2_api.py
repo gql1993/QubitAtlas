@@ -346,6 +346,21 @@ def test_drawing_lifecycle_upload_change_review_and_release(tmp_path):
         for item in coverage_body["items"]
     )
 
+    withdrawn = client.post(
+        f"/v1/drawing-releases/{release_body['id']}/withdraw",
+        json={"note": "发布后发现单位错误"},
+    )
+    assert withdrawn.status_code == 200, withdrawn.text
+    assert withdrawn.json()["status"] == "withdrawn"
+    assert client.post(
+        f"/v1/drawing-releases/{release_body['id']}/withdraw",
+        json={"note": "重复撤回"},
+    ).status_code == 409
+
+    coverage_after = client.get("/v1/provenance/coverage").json()
+    assert coverage_after["total"] == 0
+    assert coverage_after["coverage"] == 1.0
+
     detail = client.get(f"/v1/drawings/{drawing_id}")
     assert detail.status_code == 200
     assert len(detail.json()["revisions"]) == 2

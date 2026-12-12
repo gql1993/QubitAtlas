@@ -123,6 +123,32 @@ def test_publish_requires_reviewer_role(tmp_path, monkeypatch):
         assert event is not None
         assert event.actor_id == "USR-REVIEWER"
 
+    assert client.post(
+        f"/v1/drawing-releases/{release_id}/withdraw",
+        json={"note": "anonymous"},
+    ).status_code == 401
+    assert client.post(
+        f"/v1/drawing-releases/{release_id}/withdraw",
+        json={"note": "architect"},
+        headers=_headers(ARCHITECT_TOKEN),
+    ).status_code == 403
+    withdrawn = client.post(
+        f"/v1/drawing-releases/{release_id}/withdraw",
+        json={"note": "发布后发现单位错误"},
+        headers=_headers(REVIEWER_TOKEN),
+    )
+    assert withdrawn.status_code == 200, withdrawn.text
+    assert withdrawn.json()["status"] == "withdrawn"
+    with client.app.state.sessions() as session:
+        event = session.scalar(
+            select(AuditEvent).where(
+                AuditEvent.action == "withdraw_drawing_release",
+                AuditEvent.entity_id == release_id,
+            )
+        )
+        assert event is not None
+        assert event.reason == "发布后发现单位错误"
+
 
 def test_impact_confirmation_requires_reviewer_role(tmp_path, monkeypatch):
     client, data = _client(tmp_path, monkeypatch)

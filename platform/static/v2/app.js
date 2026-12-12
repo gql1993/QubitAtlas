@@ -803,6 +803,14 @@
         parts.push(`<div class="row"><span>发布记录</span><span><code>${esc(release.id)}</code> <span class="badge ${tone}">${esc(release.status)}</span></span></div>`);
         if (release.status === 'published') {
           parts.push('<div class="notice">该修订已发布。</div>');
+          parts.push(`
+            <form class="form" data-action="withdraw-release" data-drawing="${esc(drawing.id)}" data-release="${esc(release.id)}">
+              <div class="field"><label>撤回归因 *</label><input name="note" required maxlength="2000"></div>
+              <div class="actions"><button type="submit">撤回发布</button></div>
+            </form>`);
+        } else if (release.status === 'withdrawn') {
+          parts.push('<div class="notice">该发布已撤回；如需重新发布，请创建新的发布记录。</div>');
+          parts.push(`<button type="button" class="primary" data-action="prepare-release" data-drawing="${esc(drawing.id)}" data-revision="${esc(current.id)}">创建新的发布记录</button>`);
         } else {
           parts.push(`
             <form class="form" data-action="upload-pdf" data-drawing="${esc(drawing.id)}" data-release="${esc(release.id)}">
@@ -868,6 +876,12 @@
           new FormData(form)
         );
         toast('PDF 已上传。');
+      } else if (action === 'withdraw-release') {
+        await apiPost(
+          `/drawing-releases/${encodeURIComponent(form.dataset.release)}/withdraw`,
+          { note: form.elements.note.value }
+        );
+        toast('发布已撤回。');
       }
       await reloadDrawing(drawingId);
     } catch (error) {
@@ -951,6 +965,9 @@
       const release = releases.find((item) => (
         item.source_revision_id === drawing.current_revision_id
         && ['draft', 'signed', 'published'].includes(item.status)
+      )) || releases.find((item) => (
+        item.source_revision_id === drawing.current_revision_id
+        && item.status === 'withdrawn'
       )) || null;
       if (release) state.releaseIds[id] = release.id;
       else delete state.releaseIds[id];
