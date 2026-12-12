@@ -323,14 +323,21 @@ python scripts/postgres_local.py rehearsal
 本地演练环境：
 
 ```powershell
+# 有 Docker 时
 docker compose -f docker-compose.dev.yml up -d
 Copy-Item .env.example .env
-.\scripts\ci_local.ps1 -SkipE2E
+# 无 Docker 时用便携 PostgreSQL
+python scripts/postgres_local.py rehearsal
+
+python scripts/ci_local.py --skip-e2e
+# 或包含浏览器 E2E 与 PostgreSQL 演练
+python scripts/ci_local.py --postgres
 ```
 
 - `docker-compose.dev.yml` 提供 PostgreSQL 16 和 Redis 7；
-- `.env.example` 列出数据库、认证、CAD 和字体配置；
-- `ci_local.ps1` 依次运行 pytest、JavaScript 语法检查、CI YAML 校验、浏览器 E2E（可跳过）和可选的 PostgreSQL 演练。脚本执行需符合单位 PowerShell 执行策略。
+- `.env.example` 列出数据库、认证、LDAP、CAD 和字体配置；
+- `ci_local.py` 是跨平台本地 CI：pytest、JavaScript 语法、CI YAML、浏览器 E2E（可跳过）和可选 PostgreSQL 演练，不依赖 PowerShell 执行策略；
+- CAD 工位接入与验收见 [cad-station-runbook.md](../design/cad-station-runbook.md)。
 
 worker 轮询 queued 作业：仿真作业调用内置执行端点；CAD 作业在未配置许可适配器时明确标记阻塞，不伪造 PDF。100 MiB 脚本以 1 MiB 分块流式写入并按 SHA-256 回读校验。
 

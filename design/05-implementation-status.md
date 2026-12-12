@@ -45,7 +45,7 @@
 | 不少于 3 类图纸/外部交付登记与版本管理 | 已实现 | 8 类图纸类型、`/design-deliveries` 与多文件修订；工作台图纸/设计交付页 |
 | 新图建立 + 现有图变更的端到端演示 | 已实现 | 图纸页完整流程；`scripts/e2e_ui_smoke.py` |
 | SHA-256 保存、候选未核验不得发布 | 已实现 | 内容寻址存储、发布前来源链校验；`test_v2_storage.py`、`test_v2_api.py` |
-| 专业工具生成几何 PDF 后签认 | 部分实现 | CAD 适配器骨架、手工 PDF 上传、发布/撤回与审计；真实 AutoCAD 工位属外部条件 |
+| 专业工具生成几何 PDF 后签认 | 部分实现 | CAD 适配器骨架、参数向量执行、`cad_station_check.py`、工位接入手册、手工 PDF 上传、发布/撤回与审计；真实 AutoCAD 授权工位属外部条件 |
 | 不少于 2 类量子模型求解 | 已实现 | scqubits Transmon、QuTiP Rabi；`test_v2_simulation.py`、工作台仿真页 |
 | 3 个基准算例、相对偏差 ≤ 1% | 已实现 | 夹具载入 3 个已批准算例；`test_v2_benchmark.py` |
 | 运行保存输入、单位、来源、求解器版本、结果 | 已实现 | `SimulationRun` + 输入快照；仿真页详情 |
@@ -73,6 +73,7 @@ python scripts/postgres_rehearsal.py   # 需要 PostgreSQL 与 PLATFORM_POSTGRES
 - 审计：`audit_events` 由数据库触发器保护为 append-only。
 - 备份：SQLite 在线备份、摘要校验、可选文件库复制；PostgreSQL 走 `pg_dump/pg_restore`。
 - PostgreSQL：`scripts/postgres_local.py` 可下载/初始化/启停便携实例并执行 `postgres_rehearsal.py` + `postgres_smoke.py`；2026-12-12 实测 0008、57 张表、审计触发器与种子数据功能冒烟均通过。
+- 本地 CI：`scripts/ci_local.py` 跨平台运行 pytest、JS 语法、CI YAML、E2E 与可选 PostgreSQL 演练。
 - CI：`.github/workflows/ci.yml` 在 Ubuntu 上运行 pytest、Playwright E2E 与 PostgreSQL 16 演练。
 
 ## 5. 已知边界
