@@ -11,6 +11,7 @@
     deliveryEdges: [],
     deliveryChains: [],
     drawings: [],
+    recipes: [],
     deliveries: [],
     simulations: [],
     benchmarks: [],
@@ -28,6 +29,7 @@
     selectedPort: null,
     selectedContract: null,
     selectedDrawing: null,
+    selectedRecipe: null,
     selectedDelivery: null,
     deliveryReport: null,
     selectedSimulation: null,
@@ -58,7 +60,7 @@
 
   // Monotonic render tokens: an in-flight fetch must not repaint the detail
   // panel after a newer selection (or after the user started editing it).
-  const renderSeq = { trace: 0, requirement: 0, configuration: 0, definition: 0, change: 0, simulation: 0, delivery: 0, port: 0, parameter: 0, benchmark: 0, contract: 0 };
+  const renderSeq = { trace: 0, requirement: 0, configuration: 0, definition: 0, change: 0, simulation: 0, delivery: 0, port: 0, parameter: 0, benchmark: 0, contract: 0, recipe: 0 };
 
   let toastTimer;
   function toast(message, isError = false) {
@@ -128,6 +130,7 @@
       if (state.view === 'interfaces') await loadInterfaces();
       if (state.view === 'models') await loadModels();
       if (state.view === 'drawings') await loadDrawings();
+      if (state.view === 'recipes') await loadRecipes();
       if (state.view === 'deliveries') await loadDeliveries();
       if (state.view === 'simulations') await loadSimulations();
       if (state.view === 'benchmarks') await loadBenchmarks();
@@ -988,6 +991,146 @@
       $('drawing-detail').innerHTML = parts.join('');
     } catch (error) {
       $('drawing-detail').innerHTML = `<p class="empty">${esc(error.message)}</p>`;
+      toast(error.message, true);
+    }
+  }
+
+  async function loadRecipes() {
+    const data = await api(`/test-recipes?project_id=${encodeURIComponent(state.project)}`);
+    state.recipes = data.items || [];
+    $('recipe-count').textContent = `${state.recipes.length} 个`;
+    if (!state.recipes.some((item) => item.id === state.selectedRecipe)) {
+      state.selectedRecipe = state.recipes[0]?.id || null;
+    }
+    $('recipe-list').innerHTML = state.recipes.length
+      ? state.recipes.map((item) => `
+        <button type="button" class="item ${state.selectedRecipe === item.id ? 'selected' : ''}" data-recipe="${esc(item.id)}">
+          <strong>${esc(item.name)}</strong>
+          <small>${esc(item.kind)} · ${esc(item.object_id)} · ${esc(item.status)}</small>
+        </button>`).join('')
+      : '<p class="empty">暂无试验配方。</p>';
+    if (state.selectedRecipe) {
+      await showRecipe(state.selectedRecipe);
+    } else {
+      $('recipe-detail').innerHTML = '<p class="muted">选择配方查看步骤、图纸依据与修订。</p>';
+    }
+  }
+
+  async function showRecipe(id) {
+    state.selectedRecipe = id;
+    const seq = ++renderSeq.recipe;
+    document.querySelectorAll('[data-recipe]').forEach((node) => {
+      node.classList.toggle('selected', node.dataset.recipe === id);
+    });
+    try {
+      const detail = await api(`/test-recipes/${encodeURIComponent(id)}`);
+      if (seq !== renderSeq.recipe) return;
+      const recipe = detail.recipe;
+      const revisions = detail.revisions || [];
+      const candidate = revisions.find((item) => item.status === 'candidate');
+      const current = revisions.find((item) => item.status === 'current');
+      const shown = current || candidate;
+      const parts = [];
+      parts.push(`<div class="row"><strong>${esc(recipe.name)}</strong><span class="badge blue">${esc(recipe.kind)}</span></div>`);
+      parts.push(`<div class="row"><span>对象</span><span>${esc(recipe.object_id)}</span></div>`);
+      parts.push(`<div class="row"><span>当前修订</span><code>${esc(recipe.current_revision_id || '无')}</code></div>`);
+      parts.push(`<div class="row"><span>候选修订</span><code>${esc(recipe.candidate_revision_id || '无')}</code></div>`);
+      if (shown?.drawing_revision_id) {
+        parts.push(`<div class="row"><span>图纸依据</span><code>${esc(shown.drawing_revision_id)}</code></div>`);
+      }
+      parts.push(`<h3>步骤内容</h3><pre>${esc(JSON.stringify(shown?.content || {}, null, 2))}</pre>`);
+      parts.push(`<h3>修订历史 (${revisions.length})</h3>`);
+      parts.push(revisions.length ? `<ul>${revisions.map((item) => `
+        <li><code>${esc(item.id)}</code> · #${esc(item.revision_no)} · <span class="badge ${item.status === 'current' ? 'green' : 'orange'}">${esc(item.status)}</span>${item.drawing_revision_id ? ` · 图纸 ${esc(item.drawing_revision_id)}` : ''}</li>`).join('')}</ul>` : '<p class="muted">暂无修订。</p>');
+
+      if (candidate) {
+        parts.push(`
+          <form class="form" data-action="review-recipe-revision" data-recipe="${esc(id)}" data-revision="${esc(candidate.id)}">
+            <div class="field"><label>核验结论</label><select name="decision"><option value="accept">通过</option><option value="reject">退回</option></select></div>
+            <div class="field"><label>说明</label><input name="note" maxlength="2000"></div>
+            <div class="actions"><button type="submit" class="primary">提交核验</button></div>
+          </form>`);
+      }
+
+      parts.push(`
+        <form class="form" data-action="add-recipe-revision" data-recipe="${esc(id)}">
+          <div class="field"><label>内容 JSON</label><textarea name="content">${esc(JSON.stringify(shown?.content || {}, null, 2))}</textarea></div>
+          <div class="field"><label>图纸修订 ID</label><input name="drawing_revision_id" maxlength="80" value="${esc(shown?.drawing_revision_id || '')}"></div>
+          <div class="actions"><button type="submit">新增候选修订</button></div>
+        </form>`);
+      $('recipe-detail').innerHTML = parts.join('');
+    } catch (error) {
+      if (seq !== renderSeq.recipe) return;
+      $('recipe-detail').innerHTML = `<p class="empty">${esc(error.message)}</p>`;
+      toast(error.message, true);
+    }
+  }
+
+  async function showNewRecipeForm() {
+    await ensureObjects();
+    $('new-recipe-form').innerHTML = `
+      <form class="form" id="create-recipe-form">
+        <div class="field"><label>名称 *</label><input name="name" required maxlength="200"></div>
+        <div class="field"><label>类型 *</label><input name="kind" required maxlength="60" placeholder="rabi / t1"></div>
+        <div class="field"><label>对象</label><select name="object_id">${objectOptions()}</select></div>
+        <div class="field"><label>内容 JSON</label><textarea name="content" placeholder='{"steps":[{"name":"drive","duration_ns":200}]}'></textarea></div>
+        <div class="field"><label>图纸修订 ID</label><input name="drawing_revision_id" maxlength="80"></div>
+        <div class="actions"><button type="submit" class="primary">创建配方</button><button type="button" data-cancel-recipe>取消</button></div>
+      </form>`;
+  }
+
+  async function handleRecipeSubmit(event) {
+    const form = event.target;
+    const action = form.dataset.action || form.id;
+    if (!['create-recipe-form', 'review-recipe-revision', 'add-recipe-revision'].includes(action)) return;
+    event.preventDefault();
+    const submit = form.querySelector('[type="submit"]');
+    if (submit) submit.disabled = true;
+    try {
+      if (action === 'create-recipe-form') {
+        let content;
+        try {
+          content = JSON.parse(form.elements.content.value || '{}');
+        } catch {
+          throw new Error('配方内容必须是合法 JSON');
+        }
+        const payload = {
+          project_id: state.project,
+          object_id: form.elements.object_id.value,
+          name: form.elements.name.value,
+          kind: form.elements.kind.value,
+          content
+        };
+        const drawingRevision = form.elements.drawing_revision_id.value.trim();
+        if (drawingRevision) payload.drawing_revision_id = drawingRevision;
+        const created = await apiPost('/test-recipes', payload);
+        $('new-recipe-form').innerHTML = '';
+        state.selectedRecipe = created.id;
+        await loadRecipes();
+        toast('试验配方已创建。');
+      } else if (action === 'review-recipe-revision') {
+        await apiPost(`/test-recipe-revisions/${encodeURIComponent(form.dataset.revision)}/review`, {
+          decision: form.elements.decision.value,
+          note: form.elements.note.value
+        });
+        await loadRecipes();
+        toast('配方修订核验已提交。');
+      } else {
+        let content;
+        try {
+          content = JSON.parse(form.elements.content.value || '{}');
+        } catch {
+          throw new Error('配方内容必须是合法 JSON');
+        }
+        const payload = { content };
+        const drawingRevision = form.elements.drawing_revision_id.value.trim();
+        if (drawingRevision) payload.drawing_revision_id = drawingRevision;
+        await apiPost(`/test-recipes/${encodeURIComponent(form.dataset.recipe)}/revisions`, payload);
+        await loadRecipes();
+        toast('配方候选修订已创建。');
+      }
+    } catch (error) {
+      if (submit) submit.disabled = false;
       toast(error.message, true);
     }
   }
@@ -2616,6 +2759,23 @@
   });
   $('drawing-detail').addEventListener('submit', handleDrawingSubmit);
   $('drawing-detail').addEventListener('click', handleDrawingClick);
+
+  document.getElementById('recipe-list').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-recipe]');
+    if (button) showRecipe(button.dataset.recipe);
+  });
+  $('new-recipe').addEventListener('click', () => {
+    if ($('new-recipe-form').innerHTML.trim()) {
+      $('new-recipe-form').innerHTML = '';
+    } else {
+      showNewRecipeForm();
+    }
+  });
+  $('new-recipe-form').addEventListener('submit', handleRecipeSubmit);
+  $('new-recipe-form').addEventListener('click', (event) => {
+    if (event.target.closest('[data-cancel-recipe]')) $('new-recipe-form').innerHTML = '';
+  });
+  $('recipe-detail').addEventListener('submit', handleRecipeSubmit);
 
   document.getElementById('delivery-list').addEventListener('click', (event) => {
     const button = event.target.closest('[data-delivery]');

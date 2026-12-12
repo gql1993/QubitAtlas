@@ -350,6 +350,56 @@ def main() -> None:
                 page.screenshot(path=str(root / "e2e.png"), full_page=True)
                 assert "当前修订" in page.locator("#drawing-detail").inner_text()
 
+                page.click('[data-view="recipes"]')
+                page.wait_for_selector("#new-recipe")
+                page.click("#new-recipe")
+                page.wait_for_selector("#create-recipe-form")
+                page.fill(
+                    '#create-recipe-form input[name="name"]', "E2E Rabi 配方"
+                )
+                page.fill('#create-recipe-form input[name="kind"]', "rabi")
+                page.select_option(
+                    '#create-recipe-form select[name="object_id"]', "OBJ-WAVE"
+                )
+                page.fill(
+                    '#create-recipe-form textarea[name="content"]',
+                    '{"steps": [{"name": "drive", "duration_ns": 200}]}',
+                )
+                page.fill(
+                    '#create-recipe-form input[name="drawing_revision_id"]',
+                    "REV-TEST-D-001-A",
+                )
+                page.click('#create-recipe-form button[type="submit"]')
+                page.wait_for_function(
+                    "document.getElementById('recipe-detail').textContent.includes('E2E Rabi 配方')"
+                )
+                page.wait_for_selector(
+                    '#recipe-detail form[data-action="review-recipe-revision"]'
+                )
+                page.click(
+                    '#recipe-detail form[data-action="review-recipe-revision"] button[type="submit"]'
+                )
+                page.wait_for_function(
+                    "document.getElementById('recipe-detail').textContent.includes('current')"
+                )
+                page.fill(
+                    '#recipe-detail form[data-action="add-recipe-revision"] textarea[name="content"]',
+                    '{"steps": [{"name": "drive", "duration_ns": 300}]}',
+                )
+                page.click(
+                    '#recipe-detail form[data-action="add-recipe-revision"] button[type="submit"]'
+                )
+                page.wait_for_selector(
+                    '#recipe-detail form[data-action="review-recipe-revision"]'
+                )
+                page.click(
+                    '#recipe-detail form[data-action="review-recipe-revision"] button[type="submit"]'
+                )
+                page.wait_for_selector(
+                    '#recipe-detail form[data-action="review-recipe-revision"]',
+                    state="detached",
+                )
+
                 page.click('[data-view="deliveries"]')
                 page.wait_for_selector("#new-delivery")
                 page.click("#new-delivery")

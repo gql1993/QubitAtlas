@@ -248,6 +248,21 @@ class ModelContractRevisionCreate(BaseModel):
     calibration_status: Literal["uncalibrated", "partial", "calibrated"] = "uncalibrated"
 
 
+class TestRecipeCreate(BaseModel):
+    id: str | None = Field(default=None, max_length=80)
+    project_id: str = Field(min_length=1, max_length=80)
+    object_id: str = Field(min_length=1, max_length=80)
+    name: str = Field(min_length=1, max_length=200)
+    kind: str = Field(min_length=1, max_length=60)
+    content: dict[str, Any] = Field(default_factory=dict)
+    drawing_revision_id: str | None = Field(default=None, max_length=80)
+
+
+class TestRecipeRevisionCreate(BaseModel):
+    content: dict[str, Any] = Field(default_factory=dict)
+    drawing_revision_id: str | None = Field(default=None, max_length=80)
+
+
 class DeliveryEdgeCreate(BaseModel):
     id: str | None = Field(default=None, max_length=80)
     from_contract_revision_id: str = Field(min_length=1, max_length=80)
@@ -941,6 +956,64 @@ def create_v2_app(
             "calibration_status": revision.calibration_status,
             "status": revision.status,
         }
+
+    def _test_recipe_revision_payload(
+        revision: m.TestRecipeRevision,
+    ) -> dict[str, Any]:
+        return {
+            "id": revision.id,
+            "recipe_id": revision.recipe_id,
+            "revision_no": revision.revision_no,
+            "content": revision.content,
+            "drawing_revision_id": revision.drawing_revision_id,
+            "status": revision.status,
+        }
+
+    def _test_recipe_payload(
+        session: Session, recipe: m.TestRecipe
+    ) -> dict[str, Any]:
+        current = (
+            session.get(m.TestRecipeRevision, recipe.current_revision_id)
+            if recipe.current_revision_id
+            else None
+        )
+        candidate_id = session.scalar(
+            select(m.TestRecipeRevision.id)
+            .where(
+                m.TestRecipeRevision.recipe_id == recipe.id,
+                m.TestRecipeRevision.status == "candidate",
+            )
+            .limit(1)
+        )
+        candidate = (
+            session.get(m.TestRecipeRevision, candidate_id)
+            if candidate_id and current is None
+            else None
+        )
+        shown = current or candidate
+        return {
+            "id": recipe.id,
+            "project_id": recipe.project_id,
+            "name": recipe.name,
+            "object_id": recipe.object_id,
+            "kind": recipe.kind,
+            "status": recipe.status,
+            "current_revision_id": recipe.current_revision_id,
+            "candidate_revision_id": candidate_id,
+            "revision": (
+                _test_recipe_revision_payload(shown) if shown else None
+            ),
+        }
+
+    def _next_recipe_revision_no(
+        session: Session, recipe_id: str
+    ) -> int:
+        value = session.scalar(
+            select(func.max(m.TestRecipeRevision.revision_no)).where(
+                m.TestRecipeRevision.recipe_id == recipe_id
+            )
+        )
+        return int(value or 0) + 1
 
     def _delivery_edge_payload(edge: m.DeliveryEdge) -> dict[str, Any]:
         return {
@@ -3749,6 +3822,199 @@ def create_v2_app(
         session.commit()
         session.refresh(edge)
         return _delivery_edge_payload(edge)
+
+    @app.get("/v1/test-recipes")
+    def list_test_recipes(
+        project_id: str | None = None, session: Session = Depends(_db)
+    ):
+        statement = select(m.TestRecipe)
+        if project_id is not None:
+            statement = statement.where(
+                m.TestRecipe.project_id == project_id
+            )
+        recipes = session.scalars(
+            statement.order_by(m.TestRecipe.name, m.TestRecipe.id)
+        ).all()
+        return {
+            "items": [
+                _test_recipe_payload(session, recipe) for recipe in recipes
+            ]
+        }
+
+    @app.get("/v1/test-recipes/{recipe_id}")
+    def get_test_recipe(recipe_id: str, session: Session = Depends(_db)):
+        recipe = session.get(m.TestRecipe, recipe_id)
+        if recipe is None:
+            raise HTTPException(status_code=404, detail="test recipe not found")
+        revisions = session.scalars(
+            select(m.TestRecipeRevision)
+            .where(m.TestRecipeRevision.recipe_id == recipe_id)
+            .order_by(m.TestRecipeRevision.revision_no)
+        ).all()
+        return {
+            "recipe": _test_recipe_payload(session, recipe),
+            "revisions": [
+                _test_recipe_revision_payload(revision)
+                for revision in revisions
+            ],
+        }
+
+    @app.post("/v1/test-recipes", status_code=201)
+    def create_test_recipe(
+        payload: TestRecipeCreate, session: Session = Depends(_db)
+    ):
+        if session.get(m.Project, payload.project_id) is None:
+            raise HTTPException(status_code=422, detail="unknown project_id")
+        obj = session.get(m.Object, payload.object_id)
+        if obj is None or obj.project_id != payload.project_id:
+            raise HTTPException(status_code=422, detail="unknown object_id")
+        if (
+            payload.drawing_revision_id
+            and session.get(m.DrawingRevision, payload.drawing_revision_id)
+            is None
+        ):
+            raise HTTPException(
+                status_code=422, detail="unknown drawing_revision_id"
+            )
+        name = payload.name.strip()
+        kind = payload.kind.strip()
+        if not name or not kind:
+            raise HTTPException(status_code=422, detail="name and kind are required")
+        recipe_id = payload.id or "RCP-" + uuid4().hex[:12]
+        if session.get(m.TestRecipe, recipe_id) is not None:
+            raise HTTPException(status_code=409, detail="recipe ID already exists")
+        recipe = m.TestRecipe(
+            id=recipe_id,
+            project_id=payload.project_id,
+            name=name,
+            object_id=payload.object_id,
+            kind=kind,
+            status="active",
+        )
+        session.add(recipe)
+        session.flush()
+        session.add(
+            m.TestRecipeRevision(
+                id="RCPREV-" + uuid4().hex[:12],
+                recipe_id=recipe_id,
+                revision_no=1,
+                content=payload.content,
+                drawing_revision_id=payload.drawing_revision_id,
+                status="candidate",
+                created_by="USR-SYSTEM",
+            )
+        )
+        _audit(session, "create_test_recipe", "test_recipe", recipe.id)
+        session.commit()
+        session.refresh(recipe)
+        return _test_recipe_payload(session, recipe)
+
+    @app.post("/v1/test-recipes/{recipe_id}/revisions", status_code=201)
+    def create_test_recipe_revision(
+        recipe_id: str,
+        payload: TestRecipeRevisionCreate,
+        session: Session = Depends(_db),
+    ):
+        recipe = session.get(m.TestRecipe, recipe_id)
+        if recipe is None:
+            raise HTTPException(status_code=404, detail="test recipe not found")
+        candidate = session.scalar(
+            select(m.TestRecipeRevision.id)
+            .where(
+                m.TestRecipeRevision.recipe_id == recipe_id,
+                m.TestRecipeRevision.status == "candidate",
+            )
+            .limit(1)
+        )
+        if candidate is not None:
+            raise HTTPException(
+                status_code=409, detail="recipe already has an active candidate"
+            )
+        if (
+            payload.drawing_revision_id
+            and session.get(m.DrawingRevision, payload.drawing_revision_id)
+            is None
+        ):
+            raise HTTPException(
+                status_code=422, detail="unknown drawing_revision_id"
+            )
+        revision = m.TestRecipeRevision(
+            id="RCPREV-" + uuid4().hex[:12],
+            recipe_id=recipe_id,
+            parent_revision_id=recipe.current_revision_id,
+            revision_no=_next_recipe_revision_no(session, recipe_id),
+            content=payload.content,
+            drawing_revision_id=payload.drawing_revision_id,
+            status="candidate",
+            created_by="USR-SYSTEM",
+        )
+        session.add(revision)
+        session.commit()
+        session.refresh(revision)
+        return _test_recipe_revision_payload(revision)
+
+    @app.post(
+        "/v1/test-recipe-revisions/{revision_id}/review", status_code=201
+    )
+    def review_test_recipe_revision(
+        revision_id: str,
+        payload: SimpleReviewRequest,
+        session: Session = Depends(_db),
+        actor: Actor = Depends(require_roles("reviewer")),
+    ):
+        revision = session.get(m.TestRecipeRevision, revision_id)
+        if revision is None:
+            raise HTTPException(
+                status_code=404, detail="test recipe revision not found"
+            )
+        if revision.status != "candidate":
+            raise HTTPException(
+                status_code=409, detail="recipe revision is not a candidate"
+            )
+        recipe = session.get(m.TestRecipe, revision.recipe_id)
+        if recipe is None:
+            raise HTTPException(status_code=404, detail="test recipe not found")
+        reviewer = _reviewer(session, payload.reviewer, actor)
+        review = m.ReviewRecord(
+            id="RVW-" + uuid4().hex[:12],
+            entity_type="test_recipe_revision",
+            entity_id=revision.id,
+            decision=payload.decision,
+            reviewer=reviewer,
+            checks={},
+            note=payload.note.strip(),
+        )
+        session.add(review)
+        if payload.decision == "accept":
+            if (
+                recipe.current_revision_id
+                and recipe.current_revision_id != revision.id
+            ):
+                previous = session.get(
+                    m.TestRecipeRevision, recipe.current_revision_id
+                )
+                if previous:
+                    previous.status = "superseded"
+            revision.status = "current"
+            recipe.current_revision_id = revision.id
+        else:
+            revision.status = "rejected"
+        _audit(
+            session,
+            "review_test_recipe_revision",
+            "test_recipe_revision",
+            revision.id,
+            payload.note,
+            actor_id=actor.principal_id,
+        )
+        session.commit()
+        return {
+            "id": review.id,
+            "revision_id": revision.id,
+            "decision": review.decision,
+            "revision_status": revision.status,
+            "recipe_current_revision_id": recipe.current_revision_id,
+        }
 
     @app.post("/v1/design-deliveries", status_code=201)
     def create_design_delivery(
