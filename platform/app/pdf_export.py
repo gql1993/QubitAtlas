@@ -96,8 +96,8 @@ def build_release_summary_pdf(payload: dict[str, Any]) -> bytes:
     stream = BytesIO()
     page_width, page_height = A4
     pdf = canvas.Canvas(stream, pagesize=A4, pageCompression=1)
-    pdf.setTitle("超导量子工程设计与仿真平台 - 图纸版本摘要")
-    pdf.setAuthor("超导量子工程设计与仿真平台")
+    pdf.setTitle("QubitAtlas · 超导量子工程设计与仿真平台 - 图纸版本摘要")
+    pdf.setAuthor("QubitAtlas · 超导量子工程设计与仿真平台")
 
     navy = colors.HexColor("#17304f")
     blue = colors.HexColor("#2466a4")
@@ -112,7 +112,11 @@ def build_release_summary_pdf(payload: dict[str, Any]) -> bytes:
     pdf.setFont(font, 19)
     pdf.drawString(margin, page_height - 57, "工程图纸版本摘要")
     pdf.setFont(font, 10)
-    pdf.drawString(margin, page_height - 82, "超导量子工程设计与仿真平台")
+    pdf.drawString(
+        margin,
+        page_height - 82,
+        "QubitAtlas · 超导量子工程设计与仿真平台",
+    )
 
     y = page_height - 143
     pdf.setFillColor(colors.HexColor("#fff2df"))

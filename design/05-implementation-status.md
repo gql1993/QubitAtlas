@@ -1,4 +1,4 @@
-# 详细设计 05｜实施状态与验收证据
+# QubitAtlas｜实施状态与验收证据
 
 **对应设计：** 《系统架构设计 V0.2》第 13 章验收要求映射  
 **实现位置：** `platform/app/v2/`、`platform/static/v2/`、`platform/migrations/`  

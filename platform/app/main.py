@@ -124,7 +124,10 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     sessions = make_session_factory(data_path)
     storage = ArtifactStore(data_path)
 
-    app = FastAPI(title="超导量子工程设计与仿真平台", version="0.1.0")
+    app = FastAPI(
+        title="QubitAtlas · 超导量子工程设计与仿真平台",
+        version="0.1.0",
+    )
     app.state.sessions = sessions
     app.state.storage = storage
     app.state.data_dir = data_path

@@ -574,7 +574,7 @@ def create_v2_app(
     storage = ArtifactStore(Path(data_dir or os.getenv("PLATFORM_V2_DATA_DIR", "data")))
 
     app = FastAPI(
-        title="超导量子工程设计与仿真平台 V0.2 API",
+        title="QubitAtlas · 超导量子工程设计与仿真平台 V0.2 API",
         version="1.0.0",
     )
     app.state.engine = engine
