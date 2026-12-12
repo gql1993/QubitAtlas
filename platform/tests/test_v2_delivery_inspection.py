@@ -14,6 +14,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from app.v2.api import create_v2_app
+from app.v2.inspect import inspect_dxf
 from app.v2.models import Base
 from app.v2.seed import seed_golden_cases
 
@@ -55,6 +56,25 @@ def _dxf_bytes() -> bytes:
     stream = StringIO()
     document.write(stream)
     return stream.getvalue().encode("utf-8")
+
+
+def test_inspect_dxf_reads_modern_saved_file(tmp_path):
+    document = ezdxf.new("R2010")
+    document.header["$INSUNITS"] = 4
+    document.layers.add("JJ")
+    msp = document.modelspace()
+    msp.add_lwpolyline([(0, 0), (10, 0), (10, 5), (0, 5)], close=True)
+    msp.add_text("Rabi timing", dxfattribs={"height": 1})
+    path = tmp_path / "timing.dxf"
+    document.saveas(path)
+
+    info = inspect_dxf(path.read_bytes())
+    assert info["format"] == "dxf"
+    assert info["entity_count"] == 2
+    assert info["units"] == {"code": 4, "name": "mm"}
+    assert "JJ" in info["layers"]
+    assert info["extents"]["min"] is not None
+    assert info["extents"]["max"][0] >= 10.0
 
 
 def _gds_bytes() -> bytes:

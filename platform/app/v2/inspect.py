@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import os
 import tempfile
-from io import StringIO
 from pathlib import Path
 from typing import Any
 
@@ -43,25 +42,48 @@ GDS_UNITS = {
 }
 
 
+def _temp_path(data: bytes, *, suffix: str) -> str:
+    handle = tempfile.NamedTemporaryFile(suffix=suffix, delete=False)
+    path = handle.name
+    try:
+        handle.write(data)
+        handle.flush()
+    finally:
+        handle.close()
+    return path
+
+
 def inspect_dxf(data: bytes) -> dict[str, Any]:
     import ezdxf
 
+    # ``ezdxf.read`` on decoded text mis-detects modern/encoded DXF files and
+    # can return an empty R12 modelspace. Let ezdxf's file reader handle the
+    # encoding by writing the exact uploaded bytes to a temporary file.
+    path = _temp_path(data, suffix=".dxf")
     try:
-        text = data.decode("utf-8")
-    except UnicodeDecodeError:
         try:
-            text = data.decode("latin-1")
-        except UnicodeDecodeError as exc:
-            raise ValueError("DXF cannot be decoded") from exc
-    try:
-        document = ezdxf.read(StringIO(text))
-    except ezdxf.DXFStructureError as exc:
-        raise ValueError("DXF cannot be parsed") from exc
+            document = ezdxf.readfile(path)
+        except (ezdxf.DXFStructureError, IOError, OSError) as exc:
+            raise ValueError("DXF cannot be parsed") from exc
+        auditor = document.audit()
+        units_code = int(document.header.get("$INSUNITS", 0) or 0)
+        extmin = document.header.get("$EXTMIN")
+        extmax = document.header.get("$EXTMAX")
+        if (
+            extmin is None
+            or extmax is None
+            or float(extmin[0]) > float(extmax[0])
+        ):
+            try:
+                from ezdxf import bbox
 
-    auditor = document.audit()
-    units_code = int(document.header.get("$INSUNITS", 0) or 0)
-    extmin = document.header.get("$EXTMIN")
-    extmax = document.header.get("$EXTMAX")
+                box = bbox.extents(document.modelspace())
+                if box.has_data:
+                    extmin, extmax = box.extmin, box.extmax
+            except Exception:  # valid header extents are optional
+                pass
+    finally:
+        os.unlink(path)
 
     def vector(value):
         if value is None:

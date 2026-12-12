@@ -636,6 +636,17 @@ def create_v2_app(
             .limit(1)
         )
 
+    def _artifact_available(
+        request: Request | None, sha256: str | None
+    ) -> bool:
+        if request is None or not sha256:
+            return False
+        try:
+            path = request.app.state.storage.path_for(sha256)
+        except ValueError:
+            return False
+        return path.is_file()
+
     def _audit(
         session: Session,
         action: str,
@@ -2345,8 +2356,48 @@ def create_v2_app(
             ]
         }
 
+    @app.get(
+        "/v1/drawings/{drawing_id}/revisions/{revision_id}/inspection"
+    )
+    def inspect_drawing_revision(
+        drawing_id: str,
+        revision_id: str,
+        session: Session = Depends(_db),
+        request: Request = None,
+    ):
+        revision = session.get(m.DrawingRevision, revision_id)
+        if revision is None or revision.drawing_id != drawing_id:
+            raise HTTPException(
+                status_code=404, detail="drawing revision not found"
+            )
+        try:
+            path = request.app.state.storage.path_for(revision.artifact_sha)
+        except ValueError:
+            raise HTTPException(
+                status_code=404, detail="drawing artifact not found"
+            ) from None
+        if not path.is_file():
+            raise HTTPException(
+                status_code=404, detail="drawing artifact file missing"
+            )
+        try:
+            inspection = inspect_file(path.read_bytes(), revision.filename)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {
+            "drawing_id": drawing_id,
+            "revision_id": revision.id,
+            "filename": revision.filename,
+            "sha256": revision.artifact_sha,
+            "inspection": inspection,
+        }
+
     @app.get("/v1/drawings/{drawing_id}")
-    def drawing_detail(drawing_id: str, session: Session = Depends(_db)):
+    def drawing_detail(
+        drawing_id: str,
+        session: Session = Depends(_db),
+        request: Request = None,
+    ):
         drawing = session.get(m.Drawing, drawing_id)
         if drawing is None:
             raise HTTPException(status_code=404, detail="drawing not found")
@@ -2384,6 +2435,9 @@ def create_v2_app(
                     "filename": revision.filename,
                     "status": revision.status,
                     "change_id": revision.change_id,
+                    "artifact_available": _artifact_available(
+                        request, revision.artifact_sha
+                    ),
                 }
                 for revision in revisions
             ],

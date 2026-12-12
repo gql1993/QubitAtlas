@@ -303,11 +303,11 @@
   </header>
 
   <div class="metrics" aria-label="规模摘要">
-    <div class="metric"><div class="k">141</div><div class="l">/v1 路由</div></div>
+    <div class="metric"><div class="k">142</div><div class="l">/v1 路由</div></div>
     <div class="metric"><div class="k">56</div><div class="l">目标表</div></div>
     <div class="metric"><div class="k">14</div><div class="l">工作台页签</div></div>
     <div class="metric"><div class="k">8</div><div class="l">迁移版本</div></div>
-    <div class="metric"><div class="k">113</div><div class="l">自动化测试</div></div>
+    <div class="metric"><div class="k">114</div><div class="l">自动化测试</div></div>
   </div>
 
   <nav class="toc" aria-label="目录">
@@ -343,7 +343,7 @@
 
           <rect class="node-core" x="390" y="165" width="250" height="180"/>
           <text x="410" y="193">FastAPI /v1</text>
-          <text class="sub" x="410" y="214">141 路由 · 输入校验</text>
+          <text class="sub" x="410" y="214">142 路由 · 输入校验</text>
           <text class="sub" x="410" y="231">RBAC · 状态机</text>
           <text class="sub" x="410" y="248">app/v2/api.py</text>
           <text class="sub" x="410" y="271">图纸 / 交付 / 仿真</text>
@@ -423,7 +423,7 @@
         <tbody>
           <tr>
             <td>接入层<br><span class="path">app/v2/main.py · api.py</span></td>
-            <td><strong>HTTP 契约、校验、状态机</strong><br><span>141 条 /v1 路由；所有写操作在这里完成权限、项目一致性、候选/发布门禁与审计。</span></td>
+            <td><strong>HTTP 契约、校验、状态机</strong><br><span>142 条 /v1 路由；所有写操作在这里完成权限、项目一致性、候选/发布门禁与审计。</span></td>
             <td><span>路由顺序、幂等键、401/403/409/422 语义</span></td>
           </tr>
           <tr>
@@ -588,7 +588,7 @@
 
           <rect class="node-core" x="310" y="90" width="360" height="80"/>
           <text x="328" y="117">Uvicorn · FastAPI</text>
-          <text class="sub" x="328" y="138">/v1 · 141 路由 · RBAC</text>
+          <text class="sub" x="328" y="138">/v1 · 142 路由 · RBAC</text>
           <text class="sub" x="328" y="155">app/v2/main.py</text>
 
           <rect class="node" x="310" y="200" width="170" height="90"/>
@@ -661,7 +661,7 @@
       <div class="panel">
         <h3><span class="dot"></span>已验证</h3>
         <ul>
-          <li><strong>113 项测试</strong>：黄金案例、迁移/审计、API、解析、DRC、CAD 适配、登录、导入、备份、可用性采样。</li>
+          <li><strong>114 项测试</strong>：黄金案例、迁移/审计、API、解析、DRC、CAD 适配、登录、导入、备份、可用性采样。</li>
           <li><strong>浏览器 E2E</strong>：在 <span class="path">AUTH_REQUIRED=1</span> 下真实登录，覆盖 14 个页签主流程。</li>
           <li><strong>PostgreSQL 16.16</strong>：0001→0008 实际迁移，57 张表（含 alembic_version），审计触发器生效；种子数据功能冒烟通过。</li>
           <li><strong>运维</strong>：SQLite 在线备份、PostgreSQL pg_dump/pg_restore、/ready 采样与可用率报告。</li>

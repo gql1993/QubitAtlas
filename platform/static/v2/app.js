@@ -895,7 +895,26 @@
 
   async function handleDrawingClick(event) {
     const button = event.target.closest('[data-action]');
-    if (!button || !['prepare-release', 'publish-release'].includes(button.dataset.action)) return;
+    if (!button) return;
+    if (button.dataset.action === 'inspect-drawing') {
+      try {
+        const data = await api(
+          `/drawings/${encodeURIComponent(button.dataset.drawing)}/revisions/${encodeURIComponent(button.dataset.revision)}/inspection`
+        );
+        const inspection = data.inspection || {};
+        const unsupported = inspection.status === 'unsupported'
+          || inspection.format === 'dwg'
+          || inspection.format === 'unknown';
+        const body = unsupported
+          ? `<p class="muted">${esc(inspection.reason || '该格式需要授权 CAD 工具解析。')}</p>`
+          : `<pre>${esc(JSON.stringify(inspection, null, 2))}</pre>`;
+        $('drawing-inspection').innerHTML = `<h3>文件解析 · ${esc(data.filename || '')}</h3>${body}`;
+      } catch (error) {
+        toast(error.message, true);
+      }
+      return;
+    }
+    if (!['prepare-release', 'publish-release'].includes(button.dataset.action)) return;
     button.disabled = true;
     const drawingId = button.dataset.drawing;
     try {
@@ -981,13 +1000,29 @@
       parts.push(`<div class="row"><span>候选修订</span><code>${esc(drawing.candidate_revision_id || '无')}</code></div>`);
       parts.push(`<h3>修订 (${(detail.revisions || []).length})</h3>`);
       parts.push((detail.revisions || []).length
-        ? `<ul>${detail.revisions.map((item) => `<li>#${esc(item.revision_no)} <code>${esc(item.id)}</code> · ${esc(item.source_revision)} · <span class="badge ${item.status === 'verified' ? 'green' : 'orange'}">${esc(item.status)}</span></li>`).join('')}</ul>`
+        ? `<ul>${detail.revisions.map((item) => {
+          const sha = item.artifact_sha || '';
+          const available = item.artifact_available !== false && !!sha;
+          const download = available
+            ? ` · <a href="/v1/artifacts/${encodeURIComponent(sha)}/download" target="_blank" rel="noopener">下载源文件</a>`
+            : '';
+          const action = available
+            ? `<div class="actions"><button type="button" data-action="inspect-drawing" data-drawing="${esc(id)}" data-revision="${esc(item.id)}">解析文件</button></div>`
+            : '<div class="muted">黄金案例占位：无实际源文件</div>';
+          return `<li>
+            #${esc(item.revision_no)} <code>${esc(item.id)}</code> · ${esc(item.source_revision)} ·
+            <span class="badge ${item.status === 'verified' ? 'green' : 'orange'}">${esc(item.status)}</span>
+            <div class="muted">${esc(item.filename || '无文件')} · SHA ${esc(sha.slice(0, 12) || '—')}…${download}</div>
+            ${action}
+          </li>`;
+        }).join('')}</ul>`
         : '<p class="muted">无</p>');
       parts.push(`<h3>变更 (${(detail.changes || []).length})</h3>`);
       parts.push((detail.changes || []).length
         ? `<ul>${detail.changes.map((item) => `<li><code>${esc(item.id)}</code> · ${esc(item.scope)} · ${esc(item.status)}</li>`).join('')}</ul>`
         : '<p class="muted">无</p>');
       parts.push(renderWorkflow(detail, release));
+      parts.push('<div id="drawing-inspection"></div>');
       $('drawing-detail').innerHTML = parts.join('');
     } catch (error) {
       $('drawing-detail').innerHTML = `<p class="empty">${esc(error.message)}</p>`;
@@ -1183,7 +1218,9 @@
           <strong>${esc(revision.external_revision)}</strong> · <code>${esc(revision.id)}</code>
           <span class="badge ${revision.status === 'verified' ? 'green' : 'orange'}">${esc(revision.status)}</span>
           <div class="muted">${esc(revision.units || '单位未声明')} · ${esc(revision.topcell || 'TOPCELL 未声明')}</div>
-          <div class="muted">${(revision.files || []).map((file) => `${esc(file.filename)} (${esc(file.role)})`).join('；') || '无文件'}</div>
+          <div class="muted">${(revision.files || []).map((file) => (
+            `<a href="/v1/artifacts/${encodeURIComponent(file.artifact_sha)}/download" target="_blank" rel="noopener">${esc(file.filename)}</a> (${esc(file.role)})`
+          )).join('；') || '无文件'}</div>
           <div class="actions">
             <button type="button" data-action="inspect-delivery" data-revision="${esc(revision.id)}">解析文件</button>
             <button type="button" data-action="checks-delivery" data-revision="${esc(revision.id)}">核验记录</button>
@@ -2047,7 +2084,12 @@
       state.selectedRequirement = state.requirements[0]?.id || null;
     }
     if (!state.configurations.some((item) => item.id === state.selectedConfiguration)) {
-      state.selectedConfiguration = state.configurations[0]?.id || null;
+      const preferred = state.configurations.find(
+        (item) => item.id === configFor(state.project)
+      );
+      state.selectedConfiguration = preferred?.id
+        || state.configurations[0]?.id
+        || null;
     }
     if (!state.definitions.some((item) => item.id === state.selectedDefinition)) {
       state.selectedDefinition = state.definitions[0]?.id || null;

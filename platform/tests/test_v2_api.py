@@ -244,6 +244,19 @@ def test_drawing_lifecycle_upload_change_review_and_release(tmp_path):
     assert first["status"] == "candidate"
     assert len(first["artifact_sha"]) == 64
 
+    inspected = client.get(
+        f"/v1/drawings/{drawing_id}/revisions/{first['id']}/inspection"
+    )
+    assert inspected.status_code == 200, inspected.text
+    assert inspected.json()["inspection"]["format"] == "dxf"
+    assert inspected.json()["filename"] == "timing_A.dxf"
+    assert (
+        client.get(
+            f"/v1/drawings/DWG-MISSING/revisions/{first['id']}/inspection"
+        ).status_code
+        == 404
+    )
+
     downloaded = client.get(
         f"/v1/artifacts/{first['artifact_sha']}/download"
     )
