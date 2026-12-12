@@ -250,7 +250,10 @@
     <section id="view-jobs" class="view" hidden>
       <div class="split">
         <section class="panel">
-          <div class="panel-head"><h2>作业队列</h2><span id="job-count" class="muted"></span></div>
+          <div class="panel-head">
+            <h2>作业队列</h2>
+            <div class="head-actions"><span id="job-count" class="muted"></span><button type="button" id="recover-jobs">恢复超时</button></div>
+          </div>
           <div id="job-list" class="list"></div>
         </section>
         <section class="panel">

@@ -1194,6 +1194,10 @@
           <option value="transmon">固定 EJ Transmon（scqubits）</option>
           <option value="rabi">两能级 Rabi（QuTiP）</option>
         </select></div>
+        <div class="field"><label>执行方式</label><select name="mode">
+          <option value="sync">同步运行</option>
+          <option value="job">排队异步运行</option>
+        </select></div>
         <div class="field"><label>参数 JSON</label><textarea name="parameters">${esc(defaults)}</textarea></div>
         <div class="actions"><button type="submit" class="primary">运行仿真</button><button type="button" data-cancel-simulation>取消</button></div>
       </form>`;
@@ -1223,9 +1227,14 @@
         project_id: state.project,
         object_id: values.object_id,
         kind: values.kind,
-        parameters
+        parameters,
+        mode: values.mode
       });
       $('new-simulation-form').innerHTML = '';
+      if (values.mode === 'job') {
+        toast('仿真作业已排队。');
+        return;
+      }
       state.selectedSimulation = created.id;
       await loadSimulations();
       toast('仿真运行完成。');
@@ -2283,10 +2292,44 @@
       parts.push(`<div class="row"><span>输入摘要</span><code>${esc(job.input_sha256 || '—')}</code></div>`);
       parts.push(`<div class="row"><span>错误</span><span>${esc(job.error_code || '—')} ${esc(job.error_message || '')}</span></div>`);
       parts.push(`<div class="row"><span>创建 / 开始 / 完成</span><span>${esc(job.created_at)} · ${esc(job.started_at || '—')} · ${esc(job.finished_at || '—')}</span></div>`);
+      const actions = [];
+      if (['queued', 'running', 'blocked'].includes(job.status)) {
+        actions.push(`<button type="button" data-action="cancel-job" data-job="${esc(job.id)}">取消作业</button>`);
+      }
+      if (['failed', 'blocked'].includes(job.status)) {
+        actions.push(`<button type="button" data-action="retry-job" data-job="${esc(job.id)}">重试作业</button>`);
+      }
+      if (actions.length) {
+        parts.push(`<div class="actions">${actions.join('')}</div>`);
+      }
       parts.push(`<h3>参数</h3><pre>${esc(JSON.stringify(job.parameters || {}, null, 2))}</pre>`);
       $('job-detail').innerHTML = parts.join('');
     } catch (error) {
       $('job-detail').innerHTML = `<p class="empty">${esc(error.message)}</p>`;
+      toast(error.message, true);
+    }
+  }
+
+  async function handleJobClick(event) {
+    const button = event.target.closest('[data-action]');
+    if (!button) return;
+    const action = button.dataset.action;
+    if (!['cancel-job', 'retry-job'].includes(action)) return;
+    try {
+      if (action === 'cancel-job') {
+        await apiPost(`/jobs/${encodeURIComponent(button.dataset.job)}/cancel`);
+        state.selectedJob = button.dataset.job;
+        await loadJobs();
+        await showJob(button.dataset.job);
+        toast('作业已取消。');
+      } else {
+        const created = await apiPost(`/jobs/${encodeURIComponent(button.dataset.job)}/retry`);
+        state.selectedJob = created.id;
+        await loadJobs();
+        await showJob(created.id);
+        toast('已创建重试作业。');
+      }
+    } catch (error) {
       toast(error.message, true);
     }
   }
@@ -2421,6 +2464,16 @@
   document.getElementById('job-list').addEventListener('click', (event) => {
     const button = event.target.closest('[data-job]');
     if (button) showJob(button.dataset.job);
+  });
+  $('job-detail').addEventListener('click', handleJobClick);
+  $('recover-jobs').addEventListener('click', async () => {
+    try {
+      const result = await apiPost('/jobs/recover-stale');
+      await loadJobs();
+      toast(`已恢复 ${result.count} 个超时作业。`);
+    } catch (error) {
+      toast(error.message, true);
+    }
   });
 
   document.getElementById('port-list').addEventListener('click', (event) => {

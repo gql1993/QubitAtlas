@@ -446,6 +446,35 @@ def main() -> None:
                 assert "scqubits" in simulation_text, simulation_text
                 assert "f01_GHz" in simulation_text, simulation_text
 
+                page.click("#new-simulation")
+                page.wait_for_selector("#create-simulation-form")
+                page.select_option(
+                    '#create-simulation-form select[name="object_id"]', "OBJ-Q1"
+                )
+                page.select_option(
+                    '#create-simulation-form select[name="mode"]', "job"
+                )
+                page.click(
+                    '#create-simulation-form button[type="submit"]'
+                )
+                page.wait_for_function(
+                    "document.getElementById('toast').textContent.includes('仿真作业已排队')"
+                )
+                page.click('[data-view="jobs"]')
+                page.wait_for_selector("[data-job]")
+                page.locator("[data-job]").first.click()
+                page.wait_for_selector(
+                    '#job-detail button[data-action="cancel-job"]'
+                )
+                page.click('#job-detail button[data-action="cancel-job"]')
+                page.wait_for_function(
+                    "document.getElementById('job-detail').textContent.includes('cancelled')"
+                )
+                page.click("#recover-jobs")
+                page.wait_for_function(
+                    "document.getElementById('toast').textContent.includes('已恢复')"
+                )
+
                 page.click('[data-view="benchmarks"]')
                 page.wait_for_selector("#new-benchmark")
                 page.click("#new-benchmark")
