@@ -57,7 +57,7 @@ python scripts/import_sq01_drawings.py
 - **4 个对象定义模板**、**14 条设计 BOM**，并把 Q1/R1/SQUID/JJ 实例关联到模板。
 - **1 个 001T 多文件设计交付**：6 份 DWG 测量图包，可在设计交付页下载与核验。
 
-真实图纸以**候选修订**导入，不在导入时伪造核验；在图纸页逐张核验后才成为当前版。图纸详情支持下载原件，DXF 可解析单位、图层、实体数、包围盒与审计结果；DWG 会明确提示需要授权 CAD。黄金案例原有的 4 张占位图已标记为“黄金案例占位”。
+真实图纸以**候选修订**导入，不在导入时伪造核验；在图纸页逐张核验后才成为当前版。图纸详情选中即显示可视化预览：DXF 服务端渲染为 SVG，PDF 首页渲染为 PNG，点击图片可打开原图；同时支持下载原件、解析单位/图层/实体数/包围盒。DWG/VSDX 会明确提示需要授权 CAD/Visio。对象列表按六级层级缩进展示。黄金案例原有的 4 张占位图已标记为“黄金案例占位”。
 
 ## 研发边界与后续工作
 
@@ -102,7 +102,7 @@ python -m uvicorn app.v2.main:app --host 127.0.0.1 --port 8766
 
 `seed_v2_demo.py` 可重复执行：数据库已有工程对象时会跳过导入。
 
-当前完整测试集为 **114 项通过**：原有 14 项 MVP 测试、5 项黄金案例/影响结构测试、5 项迁移与审计不可变测试、83 项 `/v1` API/UI/解析/差异/DRC/CAD/主数据/登录/导入/可用性测试、3 项内容寻址存储测试、3 项数据库备份/恢复测试、1 项 PostgreSQL DDL 编译测试。现有 `data/platform.sqlite3` 的迁移副本已验证：22 个对象、22 个对象修订、12 个端口、6 条连接、6 个模型合同、5 条交付边、4 张图纸、2 个候选修订、2 个文件均进入目标表；16 张旧表仍以 `legacy_*` 保留。`0003` 校验通过后，删除 `legacy_*` 仍需单独审批，不在自动迁移中执行。
+当前完整测试集为 **115 项通过**：原有 14 项 MVP 测试、5 项黄金案例/影响结构测试、5 项迁移与审计不可变测试、84 项 `/v1` API/UI/解析/差异/DRC/CAD/主数据/登录/导入/可用性测试、3 项内容寻址存储测试、3 项数据库备份/恢复测试、1 项 PostgreSQL DDL 编译测试。现有 `data/platform.sqlite3` 的迁移副本已验证：22 个对象、22 个对象修订、12 个端口、6 条连接、6 个模型合同、5 条交付边、4 张图纸、2 个候选修订、2 个文件均进入目标表；16 张旧表仍以 `legacy_*` 保留。`0003` 校验通过后，删除 `legacy_*` 仍需单独审批，不在自动迁移中执行。
 
 `/v1` API 当前端点：
 
@@ -220,6 +220,7 @@ python -m uvicorn app.v2.main:app --host 127.0.0.1 --port 8766
 | `GET` | `/v1/drawings/{drawing_id}` | 图纸详情、修订与变更；含文件可用性 |
 | `POST` | `/v1/drawings/{drawing_id}/revisions` | 上传初始源文件（multipart） |
 | `GET` | `/v1/drawings/{id}/revisions/{revision_id}/inspection` | 解析图纸源文件（DXF 单位/层/实体；DWG 明确不支持） |
+| `GET` | `/v1/drawings/{id}/revisions/{revision_id}/preview` | 图纸可视化预览（DXF→SVG，PDF 首页→PNG，DWG/VSDX 415） |
 | `POST` | `/v1/drawing-changes` | 创建图纸变更单 |
 | `POST` | `/v1/drawing-changes/{change_id}/deliveries` | 上传变更回传文件（multipart） |
 | `POST` | `/v1/drawing-revisions/{revision_id}/review` | 来源/单位/几何/接口四项核验 |

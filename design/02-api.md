@@ -336,6 +336,7 @@ Authorization: Bearer <token>
 | `GET` | `/drawings/{id}` | 图纸详情、修订、变更、核验 | 项目成员 |
 | `POST` | `/drawings/{id}/revisions` | 导入初始源文件 | architect |
 | `GET` | `/drawings/{id}/revisions/{revision_id}/inspection` | 解析图纸源文件（DXF 单位/层/实体/范围；DWG 明确不支持） | 项目成员 |
+| `GET` | `/drawings/{id}/revisions/{revision_id}/preview` | 可视化预览（DXF→SVG，PDF 首页→PNG；DWG/VSDX 需专业工具） | 项目成员 |
 | `POST` | `/drawing-changes` | 创建变更单 | architect |
 | `POST` | `/drawing-changes/{id}/deliveries` | 回传候选修订 | architect/工具 |
 | `POST` | `/drawing-revisions/{id}/review` | 四项核验 | reviewer |

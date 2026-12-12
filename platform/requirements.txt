@@ -9,6 +9,7 @@ scqubits==4.3.1
 qutip==5.2.3
 reportlab==4.4.4
 ezdxf==1.4.5
+pypdfium2==5.15.2
 gdstk==0.9.62
 klayout==0.30.7
 matplotlib==3.10.8

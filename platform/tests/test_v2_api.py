@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import io
 import shutil
 
+import ezdxf
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
@@ -69,6 +71,101 @@ def test_readiness_reports_database_and_storage(tmp_path):
     assert degraded.json()["status"] == "degraded"
     assert degraded.json()["checks"]["storage"].startswith("error:")
     assert degraded.json()["checks"]["database"] == "ok"
+
+
+def test_drawing_preview_renders_dxf_and_rejects_dwg(tmp_path):
+    client, _ = _client(tmp_path)
+
+    document = ezdxf.new("R2010")
+    msp = document.modelspace()
+    msp.add_line((0, 0), (10, 0))
+    msp.add_text("Rabi timing", dxfattribs={"height": 1})
+    stream = io.StringIO()
+    document.write(stream)
+
+    drawing = client.post(
+        "/v1/drawings",
+        json={
+            "project_id": "PRJ-SQ01",
+            "title": "预览测试时序图",
+            "kind": "test_timing",
+            "object_id": "OBJ-WAVE",
+        },
+    ).json()
+    upload = client.post(
+        f"/v1/drawings/{drawing['id']}/revisions",
+        data={"source_revision": "A"},
+        files={
+            "file": (
+                "rabi_preview.dxf",
+                stream.getvalue().encode("utf-8"),
+                "application/dxf",
+            )
+        },
+    )
+    assert upload.status_code == 201, upload.text
+    revision_id = upload.json()["id"]
+    preview = client.get(
+        f"/v1/drawings/{drawing['id']}/revisions/{revision_id}/preview"
+    )
+    assert preview.status_code == 200, preview.text
+    assert preview.headers["content-type"].startswith("image/svg+xml")
+    assert b"<svg" in preview.content
+
+    dwg_drawing = client.post(
+        "/v1/drawings",
+        json={
+            "project_id": "PRJ-SQ01",
+            "title": "DWG 预览测试",
+            "kind": "measurement_diagram",
+            "object_id": "OBJ-ACQ",
+        },
+    ).json()
+    dwg_upload = client.post(
+        f"/v1/drawings/{dwg_drawing['id']}/revisions",
+        data={"source_revision": "A"},
+        files={"file": ("part.dwg", b"AC1015", "application/acad")},
+    )
+    assert dwg_upload.status_code == 201, dwg_upload.text
+    assert client.get(
+        f"/v1/drawings/{dwg_drawing['id']}/revisions/{dwg_upload.json()['id']}/preview"
+    ).status_code == 415
+
+    from reportlab.lib.pagesizes import A4
+    from reportlab.pdfgen import canvas
+
+    pdf_buffer = io.BytesIO()
+    pdf_canvas = canvas.Canvas(pdf_buffer, pagesize=A4)
+    pdf_canvas.drawString(100, 700, "SQ-01 measurement schematic")
+    pdf_canvas.save()
+
+    pdf_drawing = client.post(
+        "/v1/drawings",
+        json={
+            "project_id": "PRJ-SQ01",
+            "title": "PDF 预览测试",
+            "kind": "measurement_diagram",
+            "object_id": "OBJ-ACQ",
+        },
+    ).json()
+    pdf_upload = client.post(
+        f"/v1/drawings/{pdf_drawing['id']}/revisions",
+        data={"source_revision": "A"},
+        files={
+            "file": (
+                "schematic.pdf",
+                pdf_buffer.getvalue(),
+                "application/pdf",
+            )
+        },
+    )
+    assert pdf_upload.status_code == 201, pdf_upload.text
+    pdf_preview = client.get(
+        f"/v1/drawings/{pdf_drawing['id']}/revisions/{pdf_upload.json()['id']}/preview"
+    )
+    assert pdf_preview.status_code == 200, pdf_preview.text
+    assert pdf_preview.headers["content-type"].startswith("image/png")
+    assert pdf_preview.content.startswith(b"\x89PNG")
 
 
 def test_health_and_golden_impact(tmp_path):

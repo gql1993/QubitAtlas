@@ -48,6 +48,11 @@ from .db import create_engine_for_url, create_schema, make_session_factory
 from .drc import check_gds
 from .impact import calculate_impact, load_impact_items
 from .inspect import inspect_file, inspect_gds_port_shapes
+from .preview import (
+    preview_placeholder_svg,
+    render_dxf_svg,
+    render_pdf_png,
+)
 from .seed import ensure_reference
 
 
@@ -2391,6 +2396,89 @@ def create_v2_app(
             "sha256": revision.artifact_sha,
             "inspection": inspection,
         }
+
+    @app.get(
+        "/v1/drawings/{drawing_id}/revisions/{revision_id}/preview"
+    )
+    def preview_drawing_revision(
+        drawing_id: str,
+        revision_id: str,
+        session: Session = Depends(_db),
+        request: Request = None,
+    ):
+        revision = session.get(m.DrawingRevision, revision_id)
+        if revision is None or revision.drawing_id != drawing_id:
+            raise HTTPException(
+                status_code=404, detail="drawing revision not found"
+            )
+        try:
+            path = request.app.state.storage.path_for(revision.artifact_sha)
+        except ValueError:
+            raise HTTPException(
+                status_code=404, detail="drawing artifact not found"
+            ) from None
+        if not path.is_file():
+            raise HTTPException(
+                status_code=404, detail="drawing artifact file missing"
+            )
+        suffix = Path(revision.filename or "").suffix.lower()
+        if suffix == ".dxf":
+            preview_dir = (
+                Path(request.app.state.storage.root.parent) / "previews"
+            )
+            preview_dir.mkdir(parents=True, exist_ok=True)
+            cached = preview_dir / f"{revision.artifact_sha}.svg"
+            if not cached.is_file():
+                try:
+                    svg = render_dxf_svg(path.read_bytes())
+                except ValueError as exc:
+                    return Response(
+                        preview_placeholder_svg(f"DXF 预览失败：{exc}"),
+                        media_type="image/svg+xml",
+                        headers={"Cache-Control": "no-store"},
+                    )
+                temporary = cached.with_suffix(".part")
+                temporary.write_bytes(svg)
+                os.replace(temporary, cached)
+            return Response(
+                cached.read_bytes(),
+                media_type="image/svg+xml",
+                headers={"Cache-Control": "private, max-age=3600"},
+            )
+        if suffix == ".pdf":
+            preview_dir = (
+                Path(request.app.state.storage.root.parent) / "previews"
+            )
+            preview_dir.mkdir(parents=True, exist_ok=True)
+            cached = preview_dir / f"{revision.artifact_sha}.png"
+            if not cached.is_file():
+                try:
+                    png = render_pdf_png(path.read_bytes())
+                except ValueError as exc:
+                    raise HTTPException(
+                        status_code=422, detail=str(exc)
+                    ) from exc
+                temporary = cached.with_suffix(".part")
+                temporary.write_bytes(png)
+                os.replace(temporary, cached)
+            return Response(
+                cached.read_bytes(),
+                media_type="image/png",
+                headers={"Cache-Control": "private, max-age=3600"},
+            )
+        media_type = {
+            ".png": "image/png",
+            ".jpg": "image/jpeg",
+            ".jpeg": "image/jpeg",
+        }.get(suffix)
+        if media_type:
+            return FileResponse(path, media_type=media_type)
+        raise HTTPException(
+            status_code=415,
+            detail=(
+                "preview requires an authorized CAD or Visio tool for this format"
+            ),
+        )
 
     @app.get("/v1/drawings/{drawing_id}")
     def drawing_detail(

@@ -81,6 +81,7 @@ main { padding: 18px 26px 48px; max-width: 1500px; margin: 0 auto; }
 .item:hover { border-color: #8eaed7; background: #f8fbff; }
 .item.selected { border-color: var(--blue); background: var(--blue-soft); }
 .item strong { font-size: 12px; }
+.tree-branch { color: #8eaed7; font-family: ui-monospace, "Cascadia Code", monospace; }
 .item small { color: var(--muted); font-size: 10px; }
 .badge {
   display: inline-flex; align-items: center; border-radius: 99px;
@@ -136,3 +137,35 @@ main { padding: 18px 26px 48px; max-width: 1500px; margin: 0 auto; }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 pre { background: #0f1d2e; color: #e9f1fc; padding: 10px; border-radius: 8px; overflow: auto; font-size: 11px; }
 .notice { border-left: 3px solid #d98d34; background: #fff5e8; color: #7f501d; padding: 8px 10px; border-radius: 0 7px 7px 0; font-size: 11px; margin: 8px 0; }
+.drawing-preview {
+  margin: 12px 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  background: #fff;
+}
+.drawing-preview img {
+  display: block;
+  width: 100%;
+  max-height: 720px;
+  object-fit: contain;
+  background: #fff;
+}
+.drawing-preview figcaption {
+  padding: 7px 10px;
+  border-top: 1px solid var(--line);
+  background: #f5f8fc;
+  color: #5a6a7d;
+  font-family: ui-monospace, "Cascadia Code", monospace;
+  font-size: 10.5px;
+}
+.preview-empty {
+  margin: 12px 0 16px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  padding: 26px 18px;
+  text-align: center;
+}
+.preview-empty strong { font-family: ui-monospace, "Cascadia Code", monospace; font-size: 12px; }
+.preview-empty p { margin: 6px 0 10px; color: var(--muted); font-size: 12px; }

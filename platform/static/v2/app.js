@@ -145,14 +145,37 @@
     }
   }
 
+  function orderedObjectTree(items) {
+    const byParent = new Map();
+    const ids = new Set(items.map((item) => item.id));
+    items.forEach((item) => {
+      const parent = item.parent_id && ids.has(item.parent_id) ? item.parent_id : '';
+      if (!byParent.has(parent)) byParent.set(parent, []);
+      byParent.get(parent).push(item);
+    });
+    const ordered = [];
+    const walk = (parent, depth) => {
+      const children = (byParent.get(parent) || []).slice().sort(
+        (a, b) => a.name.localeCompare(b.name, 'zh')
+      );
+      children.forEach((item) => {
+        ordered.push({ ...item, depth });
+        walk(item.id, depth + 1);
+      });
+    };
+    walk('', 0);
+    return ordered;
+  }
+
   async function loadObjects() {
     const data = await api(`/objects?project_id=${encodeURIComponent(state.project)}`);
     state.objects = data.items || [];
     $('object-count').textContent = `${state.objects.length} 个`;
-    $('object-list').innerHTML = state.objects.length
-      ? state.objects.map((item) => `
-        <button type="button" class="item ${state.selectedObject === item.id ? 'selected' : ''}" data-object="${esc(item.id)}">
-          <strong>${esc(item.name)}</strong>
+    const ordered = orderedObjectTree(state.objects);
+    $('object-list').innerHTML = ordered.length
+      ? ordered.map((item) => `
+        <button type="button" class="item ${state.selectedObject === item.id ? 'selected' : ''}" data-object="${esc(item.id)}" style="padding-left:${10 + item.depth * 18}px">
+          <strong>${item.depth > 0 ? '<span class="tree-branch">└</span> ' : ''}${esc(item.name)}</strong>
           <small>${esc(item.id)} · L${esc(item.level)} · ${esc(item.kind)}</small>
         </button>`).join('')
       : '<p class="empty">暂无对象。</p>';
@@ -972,6 +995,44 @@
     }
   }
 
+  function renderDrawingPreview(drawingId, revision) {
+    if (!revision) {
+      return '<div class="preview-empty">暂无可预览的修订。</div>';
+    }
+    const filename = revision.filename || '';
+    const lower = filename.toLowerCase();
+    const url = `/v1/drawings/${encodeURIComponent(drawingId)}/revisions/${encodeURIComponent(revision.id)}/preview`;
+    if (lower.endsWith('.dxf')) {
+      return `<figure class="drawing-preview">
+        <a href="${url}" target="_blank" rel="noopener"><img src="${url}" alt="${esc(filename)} 预览" title="点击打开原图"></a>
+        <figcaption>${esc(filename)} · ${esc(revision.id)} · DXF 服务端渲染 · <a href="${url}" target="_blank" rel="noopener">打开原图</a></figcaption>
+      </figure>`;
+    }
+    if (lower.endsWith('.pdf')) {
+      return `<figure class="drawing-preview">
+        <a href="${url}" target="_blank" rel="noopener"><img src="${url}" alt="${esc(filename)} 首页预览" title="点击打开原图"></a>
+        <figcaption>${esc(filename)} · ${esc(revision.id)} · PDF 首页渲染 · <a href="${url}" target="_blank" rel="noopener">打开原图</a></figcaption>
+      </figure>`;
+    }
+    if (lower.endsWith('.png') || lower.endsWith('.jpg') || lower.endsWith('.jpeg')) {
+      return `<figure class="drawing-preview">
+        <img src="${url}" alt="${esc(filename)} 预览">
+        <figcaption>${esc(filename)} · ${esc(revision.id)}</figcaption>
+      </figure>`;
+    }
+    const download = revision.artifact_available
+      ? ` <a href="/v1/artifacts/${encodeURIComponent(revision.artifact_sha)}/download" target="_blank" rel="noopener">下载原件</a>`
+      : '';
+    const hint = lower.endsWith('.dwg')
+      ? 'DWG 需要授权 CAD 工位打开；平台已保存原件。'
+      : '该格式需要 Visio/专业工具打开；平台已保存原件。';
+    return `<div class="preview-empty">
+      <strong>${esc(filename || '无文件')}</strong>
+      <p>${esc(hint)}</p>
+      ${download}
+    </div>`;
+  }
+
   async function showDrawing(id) {
     state.selectedDrawing = id;
     document.querySelectorAll('[data-drawing]').forEach((node) => {
@@ -998,6 +1059,12 @@
       parts.push(`<div class="row"><span>类型 / 对象</span><span>${esc(drawing.kind)} · ${esc(drawing.object_id)}</span></div>`);
       parts.push(`<div class="row"><span>当前修订</span><code>${esc(drawing.current_revision_id || '无')}</code></div>`);
       parts.push(`<div class="row"><span>候选修订</span><code>${esc(drawing.candidate_revision_id || '无')}</code></div>`);
+      const previewRevision = (detail.revisions || []).find(
+        (item) => item.id === drawing.current_revision_id
+      ) || (detail.revisions || []).find(
+        (item) => item.id === drawing.candidate_revision_id
+      ) || (detail.revisions || []).slice(-1)[0];
+      parts.push(renderDrawingPreview(id, previewRevision));
       parts.push(`<h3>修订 (${(detail.revisions || []).length})</h3>`);
       parts.push((detail.revisions || []).length
         ? `<ul>${detail.revisions.map((item) => {
