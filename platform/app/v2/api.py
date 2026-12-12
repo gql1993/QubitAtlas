@@ -2345,8 +2345,20 @@ def create_v2_app(
         if status is not None:
             statement = statement.where(m.Drawing.status == status)
         drawings = session.scalars(statement.order_by(m.Drawing.number)).all()
-        return {
-            "items": [
+        items = []
+        for item in drawings:
+            revision = None
+            revision_id = item.current_revision_id or item.candidate_revision_id
+            if revision_id:
+                revision = session.get(m.DrawingRevision, revision_id)
+            if revision is None:
+                revision = session.scalar(
+                    select(m.DrawingRevision)
+                    .where(m.DrawingRevision.drawing_id == item.id)
+                    .order_by(m.DrawingRevision.revision_no.desc())
+                    .limit(1)
+                )
+            items.append(
                 {
                     "id": item.id,
                     "number": item.number,
@@ -2356,10 +2368,12 @@ def create_v2_app(
                     "status": item.status,
                     "current_revision_id": item.current_revision_id,
                     "candidate_revision_id": item.candidate_revision_id,
+                    "preview_revision_id": revision.id if revision else None,
+                    "preview_filename": revision.filename if revision else None,
+                    "preview_status": revision.status if revision else None,
                 }
-                for item in drawings
-            ]
-        }
+            )
+        return {"items": items}
 
     @app.get(
         "/v1/drawings/{drawing_id}/revisions/{revision_id}/inspection"

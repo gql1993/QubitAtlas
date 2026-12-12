@@ -341,6 +341,13 @@ def test_drawing_lifecycle_upload_change_review_and_release(tmp_path):
     assert first["status"] == "candidate"
     assert len(first["artifact_sha"]) == 64
 
+    listed = client.get(
+        "/v1/drawings", params={"project_id": "PRJ-SQ01"}
+    ).json()["items"]
+    listed_drawing = next(item for item in listed if item["id"] == drawing_id)
+    assert listed_drawing["preview_revision_id"] == first["id"]
+    assert listed_drawing["preview_filename"] == "timing_A.dxf"
+
     inspected = client.get(
         f"/v1/drawings/{drawing_id}/revisions/{first['id']}/inspection"
     )

@@ -380,7 +380,9 @@ def main() -> None:
                 page.reload(wait_until="networkidle")
                 page.click('[data-view="drawings"]')
                 page.wait_for_selector("[data-drawing]")
-                page.locator('[data-drawing]', has_text="E2E 时序图").click()
+                page.locator(
+                    '#drawing-list [data-drawing]', has_text="E2E 时序图"
+                ).click()
                 page.wait_for_function(
                     "document.getElementById('drawing-detail').textContent.includes('已发布')"
                 )

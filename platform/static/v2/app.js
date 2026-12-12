@@ -742,6 +742,41 @@
           <small>${esc(item.kind)} · <span class="badge">${esc(item.status)}</span></small>
         </button>`).join('')
       : '<p class="empty">暂无图纸。</p>';
+
+    const gallery = $('drawing-gallery');
+    if (!gallery) return;
+    gallery.innerHTML = state.drawings.map((item) => {
+      const filename = (item.preview_filename || '').toLowerCase();
+      const revision = item.preview_revision_id;
+      const previewable = revision && (
+        filename.endsWith('.dxf') || filename.endsWith('.pdf')
+        || filename.endsWith('.png') || filename.endsWith('.jpg')
+        || filename.endsWith('.jpeg')
+      );
+      const thumb = previewable
+        ? `<img src="/v1/drawings/${encodeURIComponent(item.id)}/revisions/${encodeURIComponent(revision)}/preview" alt="${esc(item.title)} 预览" loading="lazy">`
+        : `<span class="ext">${esc((filename.split('.').pop() || 'FILE').toUpperCase())}</span>`;
+      return `<button type="button" class="drawing-card ${state.selectedDrawing === item.id ? 'selected' : ''}" data-drawing="${esc(item.id)}">
+        <div class="thumb">${thumb}</div>
+        <strong>${esc(item.title)}</strong>
+        <small>${esc(item.number)} · ${esc(item.kind)}</small>
+      </button>`;
+    }).join('');
+
+    if (!state.selectedDrawing) {
+      const preferred = state.drawings.find((item) => {
+        const name = (item.preview_filename || '').toLowerCase();
+        return item.preview_revision_id && (
+          name.endsWith('.dxf') || name.endsWith('.pdf')
+          || name.endsWith('.png') || name.endsWith('.jpg')
+          || name.endsWith('.jpeg')
+        );
+      }) || state.drawings[0];
+      state.selectedDrawing = preferred?.id || null;
+    }
+    if (state.selectedDrawing) {
+      await showDrawing(state.selectedDrawing);
+    }
   }
 
   async function showNewDrawingForm() {
@@ -2700,6 +2735,17 @@
   document.getElementById('drawing-list').addEventListener('click', (event) => {
     const button = event.target.closest('[data-drawing]');
     if (button) showDrawing(button.dataset.drawing);
+  });
+  document.getElementById('drawing-gallery').addEventListener('click', (event) => {
+    const card = event.target.closest('[data-drawing]');
+    if (!card) return;
+    showDrawing(card.dataset.drawing);
+    document.getElementById('drawing-detail').scrollIntoView({
+      block: 'start',
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        ? 'auto'
+        : 'smooth'
+    });
   });
   document.getElementById('measurement-list').addEventListener('click', (event) => {
     const button = event.target.closest('[data-measurement]');
