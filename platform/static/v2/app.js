@@ -9,6 +9,7 @@
     interfaces: { ports: [], connections: [], transfers: [] },
     contracts: [],
     deliveryEdges: [],
+    deliveryChains: [],
     drawings: [],
     deliveries: [],
     simulations: [],
@@ -508,12 +509,14 @@
   }
 
   async function loadModels() {
-    const [contracts, edges] = await Promise.all([
+    const [contracts, edges, chains] = await Promise.all([
       api(`/model-contracts?project_id=${encodeURIComponent(state.project)}`),
-      api(`/delivery-edges?project_id=${encodeURIComponent(state.project)}`)
+      api(`/delivery-edges?project_id=${encodeURIComponent(state.project)}`),
+      api(`/delivery-chains?project_id=${encodeURIComponent(state.project)}`)
     ]);
     state.contracts = contracts.items || [];
     state.deliveryEdges = edges.items || [];
+    state.deliveryChains = chains.chains || [];
     $('contract-count').textContent = `${state.contracts.length} 个`;
     if (!state.contracts.some((item) => item.id === state.selectedContract)) {
       state.selectedContract = state.contracts[0]?.id || null;
@@ -589,6 +592,12 @@
           <div class="muted">${esc(item.from?.object_name || '')} → ${esc(item.to?.object_name || '')} · ${esc(item.from?.revision_id || '')} → ${esc(item.to?.revision_id || '')}</div>
           ${item.status === 'recorded' || item.status === 'stale' ? `<div class="actions"><button type="button" data-action="verify-delivery-edge" data-edge="${esc(item.id)}">核验交付边</button></div>` : ''}
         </li>`).join('')}</ul>` : '<p class="muted">暂无交付边。</p>');
+
+      if (state.deliveryChains.length) {
+        parts.push(`<h3>交付链 (${state.deliveryChains.length})</h3>`);
+        parts.push(`<ul>${state.deliveryChains.map((chain) => `
+          <li>${chain.map((node) => `${esc(node.object_name || '')} · ${esc(node.contract_name || node.contract_id)}`).join(' → ')}</li>`).join('')}</ul>`);
+      }
 
       parts.push(`
         <h3>新建交付边</h3>

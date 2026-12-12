@@ -263,16 +263,18 @@ def main() -> None:
                     to_contract,
                 )
                 page.click(f'{edge_form} button[type="submit"]')
-                edge_item = page.locator(
-                    "#contract-detail li", has_text="E2E Q1 模型"
+                verify_edge = page.locator(
+                    '#contract-detail button[data-action="verify-delivery-edge"]'
                 )
-                edge_item.wait_for()
-                edge_item.locator(
-                    'button[data-action="verify-delivery-edge"]'
-                ).click()
+                verify_edge.wait_for()
+                verify_edge.click()
                 page.wait_for_function(
                     "document.getElementById('contract-detail').textContent.includes('verified')"
                 )
+                page.wait_for_function(
+                    "document.getElementById('contract-detail').textContent.includes('交付链')"
+                )
+                assert "整机预算" in page.locator("#contract-detail").inner_text()
 
                 page.click('[data-view="drawings"]')
                 page.wait_for_selector("[data-drawing]")

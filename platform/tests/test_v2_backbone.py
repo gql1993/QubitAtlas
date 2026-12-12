@@ -199,12 +199,32 @@ def test_model_contract_and_delivery_edge_overview(tmp_path):
     assert first["to"]["contract_name"] == "SQUID 有效 EJ"
     assert first["from"]["object_name"] == "JJ-A 约瑟夫森结"
 
+    chains = client.get(
+        "/v1/delivery-chains", params={"project_id": "PRJ-SQ01"}
+    )
+    assert chains.status_code == 200, chains.text
+    chain_list = chains.json()["chains"]
+    assert len(chain_list) == 1
+    assert [node["contract_id"] for node in chain_list[0]] == [
+        "MC-JJA-IC",
+        "MC-SQUID-EJ",
+        "MC-Q1-F01",
+        "MC-CHIP-IND",
+        "MC-QPU-CAP",
+        "MC-QC-BUDGET",
+    ]
+    assert chain_list[0][0]["object_name"] == "JJ-A 约瑟夫森结"
+    assert chain_list[0][-1]["contract_name"] == "整机预算"
+
     assert client.get(
         "/v1/model-contracts", params={"project_id": "PRJ-OTHER"}
     ).json()["items"] == []
     assert client.get(
         "/v1/delivery-edges", params={"project_id": "PRJ-OTHER"}
     ).json()["items"] == []
+    assert client.get(
+        "/v1/delivery-chains", params={"project_id": "PRJ-OTHER"}
+    ).json()["chains"] == []
 
 
 def test_interface_overview_resolves_ports_objects_and_links(tmp_path):

@@ -3617,6 +3617,65 @@ def create_v2_app(
             )
         return {"items": items}
 
+    @app.get("/v1/delivery-chains")
+    def list_delivery_chains(
+        project_id: str | None = None, session: Session = Depends(_db)
+    ):
+        edges = list_delivery_edges(project_id=project_id, session=session)[
+            "items"
+        ]
+        nodes: dict[str, dict[str, Any]] = {}
+        adjacency: dict[str, list[str]] = {}
+        incoming: dict[str, int] = {}
+        for edge in edges:
+            source = edge.get("from")
+            target = edge.get("to")
+            if not source or not target:
+                continue
+            source_id = source.get("contract_id")
+            target_id = target.get("contract_id")
+            if not source_id or not target_id:
+                continue
+            nodes[source_id] = source
+            nodes[target_id] = target
+            adjacency.setdefault(source_id, []).append(target_id)
+            incoming[target_id] = incoming.get(target_id, 0) + 1
+            incoming.setdefault(source_id, 0)
+
+        chains: list[list[str]] = []
+
+        def walk(node: str, path: list[str]) -> None:
+            path = path + [node]
+            next_nodes = adjacency.get(node, [])
+            if not next_nodes:
+                chains.append(path)
+                return
+            for next_node in next_nodes:
+                if next_node in path:
+                    chains.append(path + [next_node])
+                    continue
+                walk(next_node, path)
+
+        for node, count in incoming.items():
+            if count == 0:
+                walk(node, [])
+
+        return {
+            "chains": [
+                [
+                    {
+                        "contract_id": node_id,
+                        "contract_name": nodes[node_id].get("contract_name"),
+                        "object_id": nodes[node_id].get("object_id"),
+                        "object_name": nodes[node_id].get("object_name"),
+                        "revision_id": nodes[node_id].get("revision_id"),
+                    }
+                    for node_id in chain
+                ]
+                for chain in chains
+            ]
+        }
+
     @app.post("/v1/delivery-edges", status_code=201)
     def create_delivery_edge(
         payload: DeliveryEdgeCreate, session: Session = Depends(_db)
