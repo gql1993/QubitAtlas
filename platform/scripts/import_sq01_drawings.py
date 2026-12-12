@@ -30,7 +30,12 @@ from sqlalchemy import create_engine, select  # noqa: E402
 from sqlalchemy.orm import sessionmaker  # noqa: E402
 
 from app.v2.api import create_v2_app  # noqa: E402
-from app.v2.models import Drawing, DrawingRevision, Object  # noqa: E402
+from app.v2.models import (  # noqa: E402
+    DesignDelivery,
+    Drawing,
+    DrawingRevision,
+    Object,
+)
 
 PLATFORM_DIR = Path(__file__).resolve().parents[1]
 WORKSPACE = PLATFORM_DIR.parent
@@ -303,6 +308,11 @@ SAMPLE_DRAWINGS = {
     "DWG-TEST-D-002": "测量原理图",
 }
 
+SAMPLE_DELIVERIES = {
+    "DLV-SQ01-001": "SQ-01 芯片版图交付",
+    "DLV-SQ01-002": "JJ-A 工艺剖面交付",
+}
+
 BOM_ITEMS = [
     ("OBJ-QC", "OBJ-QPU"),
     ("OBJ-QC", "OBJ-CRYO"),
@@ -541,6 +551,10 @@ def _main() -> int:
                         revision.notes = (
                             (revision.notes + "；") if revision.notes else ""
                         ) + "黄金案例占位文件；无实际源文件"
+            for delivery_id, name in SAMPLE_DELIVERIES.items():
+                delivery = session.get(DesignDelivery, delivery_id)
+                if delivery is not None and "黄金案例占位" not in delivery.name:
+                    delivery.name = f"{name}（黄金案例占位）"
             session.commit()
     finally:
         engine.dispose()
