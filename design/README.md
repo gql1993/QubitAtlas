@@ -17,6 +17,7 @@
 | [openapi.yaml](openapi.yaml) | 核心资源的 OpenAPI 3.1 机器可读规范 | 前端、工具集成、契约测试 |
 | [03-migrations.md](03-migrations.md) | Alembic 迁移策略、阶段脚本、旧数据映射、回滚与测试 | 后端、运维 |
 | [04-golden-cases.md](04-golden-cases.md) | 四个黄金变更案例的输入、期望影响清单和验收断言 | 测试、系统工程、评审 |
+| [05-implementation-status.md](05-implementation-status.md) | 验收项到接口/页面/测试/脚本的实施状态映射与已知边界 | 评审、项目管理、测试 |
 | [fixtures/sq01-golden-cases.json](fixtures/sq01-golden-cases.json) | 黄金案例的样例数据与期望结果 | 测试、演示 |
 
 ## 二、阅读顺序
@@ -26,6 +27,7 @@
 3. **接口评审：** 看 `02-api.md` 的端点目录和示例，再用 `openapi.yaml` 做契约校验。
 4. **实施评审：** 看 `03-migrations.md` 的阶段划分和旧数据映射。
 5. **验收评审：** 看 `04-golden-cases.md`，确认四个案例的期望清单是否完整。
+6. **实施评审：** 看 `05-implementation-status.md`，逐条核对验收项对应的接口、页面与测试证据。
 
 ## 三、设计约定
 
