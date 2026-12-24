@@ -1,0 +1,83 @@
+{
+  "rule_revision": "SYNTHETIC-001",
+  "topcell": "SQ01_SCALE_TRIAL",
+  "frame_um": [
+    0,
+    0,
+    1900,
+    1900
+  ],
+  "metals": [
+    {
+      "name": "planar",
+      "layers": [
+        [
+          905,
+          0
+        ],
+        [
+          904,
+          0
+        ],
+        [
+          902,
+          0
+        ],
+        [
+          909,
+          0
+        ]
+      ]
+    }
+  ],
+  "pins": [
+    {
+      "name": "Q1-centre",
+      "net": "Q1",
+      "level": "planar",
+      "xy_um": [
+        915,
+        733
+      ]
+    },
+    {
+      "name": "R1-pad",
+      "net": "R1",
+      "level": "planar",
+      "xy_um": [
+        915,
+        1005
+      ]
+    },
+    {
+      "name": "XY-IN",
+      "net": "XY",
+      "level": "planar",
+      "xy_um": [
+        115,
+        733
+      ]
+    },
+    {
+      "name": "XY-tip",
+      "net": "XY",
+      "level": "planar",
+      "xy_um": [
+        625,
+        733
+      ]
+    },
+    {
+      "name": "ground-stub",
+      "net": "GROUND",
+      "level": "planar",
+      "xy_um": [
+        915,
+        204
+      ]
+    }
+  ],
+  "min_width_um": 2,
+  "min_spacing_um": 2,
+  "via_enclosure_um": 0
+}

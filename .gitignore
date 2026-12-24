@@ -4,6 +4,13 @@
 *.dxf
 *.vsdx
 *.pdf
+*.gds
+*.oas
+
+# Local reviews, generated deliverables and intermediate drawing extracts.
+/output/
+/outputs/
+/tmp/
 
 # Local runtime data, caches and environments.
 platform/data/*

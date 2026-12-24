@@ -121,12 +121,14 @@ def test_empty_database_upgrades_to_target_schema(tmp_path, monkeypatch):
     assert "impact_items" in tables
     assert "test_recipes" in tables
     assert "legacy_object_nodes" not in tables
-    assert len(tables) == 57  # 56 target tables + alembic_version
+    assert len(tables) == 61  # 60 target tables + alembic_version
+    assert {"material_specifications", "material_processes", "material_batches", "material_records"} <= tables
     with engine.connect() as connection:
         assert _count(connection, "projects") == 1
         assert _count(connection, "configurations") == 3
         assert _count(connection, "principals") == 1
         assert _count(connection, "objects") == 0
+        assert _count(connection, "material_records") == 0
     engine.dispose()
 
 

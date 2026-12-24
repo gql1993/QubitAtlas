@@ -126,6 +126,25 @@ def test_measurement_upload_and_comparison(tmp_path):
     assert comparison.json()["comparison_allowed"] is True
     assert comparison.json()["simulation_run_id"] == run_id
 
+    saved = client.app.state.storage.path_for(measurement["raw_artifact_sha"])
+    saved.write_bytes(b"# synthetic=true\nfreq,p\n4.8,0.1\n")
+    link = f"/v1/measurement-runs/{measurement['id']}/comparison"
+    flagged = client.get(link).json()
+    assert flagged["evidence_kind"] == "synthetic"
+    assert not flagged["comparison_allowed"] and not flagged["prediction"]
+    assert not client.post(link, json={}).json()["comparison_allowed"]
+    saved.write_bytes(b"freq,p\n4.8,0.2\n")
+    assert "摘要" in client.get(link).json()["note"]
+    saved.unlink()
+    absent = client.get(link).json()
+    assert absent["evidence_kind"] == "missing" and not absent["comparison_allowed"]
+
+    seeds = client.get("/v1/measurement-runs", params={"project_id": "PRJ-SQ01"}).json()["items"]
+    demos = [x["id"] for x in seeds if x["evidence_kind"] == "placeholder"]
+    assert len(demos) == 3
+    assert not client.get(f"/v1/measurement-runs/{demos[0]}/comparison").json()["comparison_allowed"]
+    assert not client.get("/v1/measurement-runs", params={"project_id": "OTHER"}).json()["items"]
+
 
 def test_measurement_validation_rules(tmp_path):
     client = _client(tmp_path)

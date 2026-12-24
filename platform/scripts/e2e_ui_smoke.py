@@ -16,13 +16,16 @@ Run from ``platform/``:
 from __future__ import annotations
 
 import json
+import math
 import os
 import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
+from hashlib import sha256
 from urllib.request import urlopen
+from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -30,6 +33,8 @@ import gdstk
 
 from app.v2.auth import hash_password
 from app.v2.db import create_engine_for_url, create_schema, make_session_factory
+from app.v2.device_solver import EXAMPLE, replay as replay_device
+from app.v2.rabi_analysis import CHECK_HEADER, SCAN_HEADER
 from app.v2.seed import seed_golden_cases
 
 
@@ -50,6 +55,240 @@ def wait_for_server(timeout: float = 30.0) -> None:
     raise RuntimeError("uvicorn did not become ready")
 
 
+def exercise_rabi(page, root: Path) -> None:
+    """Test both sources after login. Synthetic counts stay in the temporary session."""
+    page.click('[data-view="rabi"]')
+    page.wait_for_function("document.querySelector('#rb-summary').textContent.includes('17.60048')")
+    page.wait_for_selector("#rb-chart svg")
+    assert page.locator("#rb-slice option").count() == 11
+    page.select_option("#rb-slice", "5615")
+    assert page.locator("#rb-chart circle").count() == 402
+    with page.expect_download() as public:
+        page.click("#rb-export")
+    with ZipFile(public.value.path()) as z:
+        assert json.loads(z.read("expected/results.json"))["summary"]["points"] == 2211
+        assert "raw/scan.csv" not in z.namelist()
+
+    page.click("#rb-sq01")
+    assert page.is_disabled("#rb-check")
+    assert not page.input_value("#rb-model-form [name=drive_mhz]")
+    lines = [SCAN_HEADER]
+    for t in range(0, 301, 5):
+        n1 = round(500 - 400 * math.exp(-t / 510) * math.cos(math.pi * t / 25))
+        lines.append(f"SYNTHETIC,A,1,5e9,{t},{1000 - n1},{n1},0,1000")
+    scan = root / "synthetic-scan.csv"
+    scan.write_text("\n".join(lines), encoding="utf-8")
+    page.set_input_files("#rb-scan", scan)
+    page.wait_for_selector("#rb-pulse:enabled")
+    assert abs(float(page.input_value("#rb-pulse")) - 25) < 0.03
+    page.fill("#rb-pulse", "25")
+    page.click("#rb-freeze")
+    assert page.is_disabled("#rb-pulse")
+    check = root / "synthetic-check.csv"
+    check.write_text(
+        CHECK_HEADER + "\nSYNTHETIC,B,2,I,0,99,1,0,100\n"
+        "SYNTHETIC,B,2,X,25,4,96,0,100\nSYNTHETIC,B,2,XX,25,97,3,0,100",
+        encoding="utf-8",
+    )
+    page.set_input_files("#rb-check", check)
+    page.wait_for_selector("#rb-validation table")
+    assert "0.9500" in page.inner_text("#rb-validation")
+    with page.expect_download() as local:
+        page.click("#rb-export")
+    with ZipFile(local.value.path()) as z:
+        assert z.read("raw/scan.csv") == scan.read_bytes()
+        assert z.read("raw/check.csv") == check.read_bytes()
+        assert "expected/prediction.json" not in z.namelist()
+    page.click("#rb-clear")
+    assert page.is_disabled("#rb-export")
+
+
+def exercise_device(page) -> None:
+    """Use the GDS fixture uploaded above and test-only assumptions in the temporary DB."""
+    page.click('[data-view="device"]')
+    page.wait_for_selector("#dv-plot svg")
+    assert page.is_disabled("#dv-save") and page.input_value("#dv-cell") == "TOP"
+    page.click("#dv-demo")
+    page.wait_for_function("document.getElementById('dv-result').textContent.includes('5.643702')")
+    assert not page.locator("#dv-history [data-dv-download]").count()
+    page.click("#dv-bind")
+    page.wait_for_selector("#dv-unbind")
+    for key, val in EXAMPLE.items():
+        page.click(f'#dv-content [data-dv-add="{key}"]')
+        page.fill("#dv-entry [name=value]", str(val))
+        source = "layout" if key == "capacitance_ff" else "assumption"
+        page.select_option("#dv-entry [name=source_kind]", source)
+        page.fill("#dv-entry [name=source_ref]", "SYNTHETIC E2E " + key)
+        page.click("#dv-submit")
+        page.wait_for_selector(f"#dv-param-{key}:enabled")
+        assert page.input_value(f"#dv-param-{key}")
+    page.click('[data-dv-values="ic1_na"]')
+    page.fill("form[data-dv-review] [name=note]", "Checked fixture")
+    page.click('form[data-dv-review] button[value="confirmed"]')
+    page.wait_for_selector("#dv-save:enabled")
+    page.click("#dv-preview")
+    page.wait_for_function("document.getElementById('dv-result').textContent.includes('参数试算')")
+    page.click("#dv-save")
+    page.wait_for_selector("#dv-history [data-dv-download]")
+    with page.expect_download() as archive:
+        page.click("#dv-history [data-dv-download]")
+    record = json.loads(archive.value.path().read_bytes())
+    assert record["snapshot"]["layouts"][0]["cell"] == "TOP"
+    assert record["snapshot"]["parameters"][0]["status"] == "confirmed"
+    assert not record["stale"]
+    assert abs(replay_device(record)["readout"]["chi_mhz"] + 0.9207456657) < 1e-6
+    page.click("#dv-history [data-dv-snapshot]")
+    page.wait_for_selector("#dv-dialog #dv-snapshot")
+    assert "SYNTHETIC E2E" in page.inner_text("#dv-snapshot")
+    assert "TOP" in page.inner_text("#dv-snapshot")
+    page.click("#dv-close")
+    page.once("dialog", lambda dialog: dialog.accept())
+    page.click("#dv-unbind")
+    page.wait_for_function("document.querySelector('#dv-history')?.textContent.includes('已过期')")
+    assert page.is_disabled("#dv-save")
+
+
+def exercise_object_space(page, root: Path) -> None:
+    """Only called by this script against its disposable test database."""
+    page.fill("#ob-find", "OBJ-Q1")
+    page.click('#object-list [data-object="OBJ-Q1"]')
+    page.wait_for_selector("#trace h1:has-text('Q1')")
+    assert page.locator("#trace nav button").count() == 9
+    page.fill("#ob-find", "")
+    page.click('#trace nav [data-ob-tab="materials"]')
+    page.click("#om-add")
+    page.fill('#om-form [name="material"]', "试验片 <E2E>")
+    page.fill('#om-form [name="spec_no"]', "MAT-E2E")
+    page.fill('#om-form [name="layer_order"]', "1")
+    page.fill('#om-form [name="batch_no"]', "LOT-E2E")
+    page.click("#om-submit")
+    page.wait_for_selector('.om-item:has-text("LOT-E2E")')
+    page.reload()
+    page.wait_for_selector('.om-item:has-text("LOT-E2E")')
+    assert "试验片 <E2E>" in page.locator(".om-item").inner_text()
+    page.click('#trace nav [data-ob-tab="evidence"]')
+    page.wait_for_selector("#oc-root")
+    # Private reference documents intentionally stay out of the source bundle.
+    if page.locator('[data-oc-edit="CK-01"]').count():
+        page.click('[data-oc-edit="CK-01"]')
+        page.select_option("#oc-result", "missing")
+        page.fill("#oc-note", "E2E 确认清单待补")
+        page.click("#oc-save")
+        page.wait_for_selector('#oc-root small:has-text("E2E 确认清单待补")')
+        page.reload()
+        page.wait_for_selector('#oc-root small:has-text("E2E 确认清单待补")')
+        page.click('.ob-reference')
+        page.click('#og-dialog [data-guide="atlas"]')
+        page.fill("#og-search", "QSC.26.H07.05")
+        assert page.locator(".og-entry").count() == 1
+        page.click("#og-close")
+    with page.expect_download() as download:
+        page.click("#ob-export")
+    target = root / "dossier.json"
+    download.value.save_as(target)
+    payload = json.loads(target.read_text(encoding="utf-8"))
+    assert payload["object"]["id"] == "OBJ-Q1"
+    assert payload["material_records"]["items"][0]["batch_no"] == "LOT-E2E"
+    assert "specifications" not in payload["material_records"]
+    page.click('#object-list [data-object="OBJ-JJA"]')
+    page.wait_for_selector("#trace h1:has-text('JJ-A')")
+    page.click('#trace nav [data-ob-tab="materials"]')
+    assert "LOT-E2E" not in page.locator("#om-root").inner_text()
+    page.click('#object-list [data-object="OBJ-CHIP"]')
+    page.wait_for_selector('#trace h1:has-text("芯片")')
+
+
+def exercise_drafting(page) -> None:
+    """Draft, edit, undo and reuse a candidate, with the same file on both sides of save."""
+    page.click("#new-drawing")
+    page.wait_for_selector("#dd-visual")
+    page.select_option("#dd-object", "OBJ-WAVE")
+    page.fill("#dd-prompt", "画 Rabi 时序图，脉宽 40 ns，延迟 100 ns，读出 0.5 μs")
+    assert page.is_disabled("#dd-save")
+    page.click("#dd-generate")
+    pulse = page.locator('[data-param="pulse_ns"]')
+    pulse.wait_for()
+    assert float(pulse.input_value()) == 40
+    page.fill("#dd-prompt", "脉宽改成 64 ns")
+    page.click("#dd-generate")
+    page.wait_for_selector("#dd-save:enabled")
+    assert float(pulse.input_value()) == 64
+    page.click("#dd-undo")
+    assert float(pulse.input_value()) == 40
+    pulse.fill("56")
+    assert page.is_disabled("#dd-dxf")
+    page.click("#dd-generate")
+    page.wait_for_selector("#dd-save:enabled")
+    with page.expect_download() as source:
+        page.click("#dd-dxf")
+    digest = sha256(source.value.path().read_bytes()).hexdigest()
+    assert digest in page.get_attribute("#dd-caption", "title")
+    page.click("#dd-save")
+    page.wait_for_selector("#dd-details:not(:empty)")
+    assert "56 ns" in page.inner_text("#dd-details")
+    assert digest[:12] in page.inner_text("#drawing-detail")
+    page.wait_for_selector('#drawing-detail form[data-action="review"]')
+    with page.expect_download() as stored:
+        page.click(f'#drawing-detail [data-sheet-sha="{digest}"]')
+    assert source.value.path().read_bytes() == stored.value.path().read_bytes()
+    page.click("[data-draft-reuse]")
+    page.wait_for_selector("#dd-save:enabled")
+    assert page.input_value("#dd-object") == "OBJ-WAVE"
+    assert float(pulse.input_value()) == 56
+    page.click("#dd-close")
+    page.click("#drawing-detail [data-edit-source]")
+    page.wait_for_selector("#de-parse:enabled")
+    page.click('[data-da="consult"]')
+    page.wait_for_selector("#da-prompt")
+    assert page.is_disabled("#da-send")
+    page.click("#da-close")
+    page.click('[data-da="topology"]')
+    page.wait_for_selector("#da-network")
+    with page.expect_download() as graph:
+        page.click("#da-export")
+    record = json.loads(graph.value.path().read_bytes())
+    assert record["vector_sha256"] == record["source"]["sha256"] == digest
+    page.click("#da-close")
+    page.click("#de-markup")
+    page.wait_for_selector('#dm-status:has-text("拖出矩形")')
+    rect = page.locator("#dm-canvas").bounding_box()
+    page.mouse.move(rect["x"] + 20, rect["y"] + 50)
+    page.mouse.down()
+    page.mouse.move(rect["x"] + 140, rect["y"] + 90, steps=3)
+    page.mouse.up()
+    page.fill("#dm-note", "核对 XY <脉宽> 与读出起点")
+    page.click("#dm-save")
+    page.wait_for_selector('[data-dm-index="0"]')
+    page.click("#dm-close")
+    page.click("#de-markup")
+    page.wait_for_selector('[data-dm-index="0"]')
+    assert "<脉宽>" in page.inner_text("#dm-notes")
+    with page.expect_download() as annotation:
+        page.click("#dm-json")
+    review = json.loads(annotation.value.path().read_bytes())
+    assert review["sha256"] == digest and len(review["items"]) == 1
+    with page.expect_download() as png:
+        page.click("#dm-export")
+    assert png.value.path().read_bytes().startswith(b"\x89PNG")
+    page.click("#dm-close")
+    page.fill("#de-prompt", "脉宽改成 72 ns")
+    page.click("#de-parse")
+    page.wait_for_selector("#de-run:visible:enabled")
+    assert "56 ns" in page.inner_text("#de-plan")
+    page.click("#de-run")
+    page.wait_for_selector('#de-studio[aria-busy="false"]')
+    assert page.is_enabled("#de-save"), page.inner_text("#de-status")
+    assert "72 ns" in page.inner_text("#de-result")
+    page.fill("#de-prompt", "脉宽改成 74 ns")
+    assert page.is_disabled("#de-save") and page.is_hidden("#de-run")
+    page.click("#de-parse")
+    page.click("#de-run")
+    page.wait_for_selector("#de-save:enabled")
+    page.click("#de-save")
+    page.wait_for_selector("#de-history .de-report")
+    assert all(s in page.inner_text("#de-history") for s in ("56 ns", "74 ns", "派生自"))
+
+
 def main() -> None:
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
@@ -63,6 +302,8 @@ def main() -> None:
         engine.dispose()
 
         env = os.environ.copy()
+        env.pop("DEEPSEEK_API_KEY", None)
+        env["QUBITATLAS_ENABLE_DEEPSEEK"] = "0"
         env["PLATFORM_V2_DATABASE_URL"] = url
         env["PLATFORM_V2_DATA_DIR"] = str(root / "data")
         env["PLATFORM_V2_AUTH_REQUIRED"] = "1"
@@ -113,6 +354,8 @@ def main() -> None:
                 browser = playwright.chromium.launch(**launch_kwargs)
                 page = browser.new_page(viewport={"width": 1440, "height": 900})
                 console_errors: list[str] = []
+                page.on("response", lambda r: console_errors.append(f"{r.status} {r.url}")
+                        if r.status >= 400 else None)
                 page.on(
                     "console",
                     lambda message: console_errors.append(message.text)
@@ -143,6 +386,7 @@ def main() -> None:
                 page.wait_for_selector("#trace .row")
                 trace_text = page.locator("#trace").inner_text()
                 assert "来源链" in trace_text and "当前修订" in trace_text
+                exercise_object_space(page, root)
 
                 page.click("#new-object")
                 page.wait_for_selector("#create-object-form")
@@ -316,9 +560,17 @@ def main() -> None:
                 )
                 assert "整机预算" in page.locator("#contract-detail").inner_text()
 
+                page.click('[data-view="audit"]')
+                page.click("#coverage-check")
+                page.wait_for_function(
+                    "document.getElementById('coverage-result').textContent.includes('暂无发布 · N/A')"
+                )
+                assert "100.0%" not in page.inner_text("#coverage-result")
                 page.click('[data-view="drawings"]')
                 page.wait_for_selector("[data-drawing]")
+                exercise_drafting(page)
                 page.click("#new-drawing")
+                page.click("#dd-manual")
                 page.fill('#create-drawing-form [name="title"]', "E2E 时序图")
                 page.select_option('#create-drawing-form [name="kind"]', "test_timing")
                 page.select_option('#create-drawing-form [name="object_id"]', "OBJ-WAVE")
@@ -958,6 +1210,8 @@ def main() -> None:
                 page.wait_for_function(
                     "document.getElementById('coverage-result').textContent.includes('100.0%')"
                 )
+                exercise_rabi(page, root)
+                exercise_device(page)
                 assert not console_errors, console_errors
                 browser.close()
             print("E2E UI smoke passed")

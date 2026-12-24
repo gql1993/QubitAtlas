@@ -7,10 +7,39 @@ drawing surface so it reads correctly in light and dark UI themes.
 
 from __future__ import annotations
 
+import hashlib
 import html
 import io
+import json
 import os
 import tempfile
+import threading
+from pathlib import Path
+
+
+# PDFium is not thread safe, even across different document handles.
+_pdf_lock = threading.Lock()
+
+
+def dwg_evidence(source: Path, directory: Path, sha: str) -> dict | None:
+    """Read locally prepared evidence only. Never invoke a DWG parser on upload."""
+    sidecar = directory / f"{sha}.dwg.json"
+    if not sidecar.is_file() or not source.is_file():
+        return None
+    try:
+        data = json.loads(sidecar.read_bytes())
+        if (not isinstance(data, dict) or data.get("sha256") != sha
+                or not isinstance(data.get("texts"), list)
+                or hashlib.sha256(source.read_bytes()).hexdigest() != sha):
+            return None
+        preview = directory / f"{sha}.dwg.png"
+        data["dwg_preview"] = bool(
+            data.get("png_sha256") and preview.is_file()
+            and hashlib.sha256(preview.read_bytes()).hexdigest() == data["png_sha256"]
+        )
+    except (OSError, ValueError):
+        return None
+    return {**data, "format": "dwg", "status": "text_extracted"}
 
 
 def preview_placeholder_svg(message: str) -> bytes:
@@ -33,35 +62,42 @@ def preview_placeholder_svg(message: str) -> bytes:
     ).encode("utf-8")
 
 
-def render_pdf_png(data: bytes, scale: float = 2.0) -> bytes:
-    """Render the first PDF page to PNG for an inline drawing preview."""
+def pdf_page_count(path: Path) -> int | None:
+    """Malformed or locked documents must not disable the revision history."""
+    import pypdfium2 as pdfium
+
+    with _pdf_lock:
+        try:
+            with pdfium.PdfDocument(path) as document:
+                return len(document)
+        except (pdfium.PdfiumError, OSError, ValueError):
+            return None
+
+
+def render_pdf_png(data: bytes, scale: float = 2.0, *, page_number: int = 1) -> bytes:
+    """Render a one-based PDF page and bound the raster size of large CAD plots."""
 
     import pypdfium2 as pdfium
 
-    handle = tempfile.NamedTemporaryFile(suffix=".pdf", delete=False)
-    path = handle.name
     try:
-        handle.write(data)
-        handle.flush()
-        handle.close()
-        document = pdfium.PdfDocument(path)
-        try:
-            if len(document) == 0:
-                raise ValueError("PDF has no pages")
-            page = document[0]
-            image = page.render(scale=scale).to_pil()
-            buffer = io.BytesIO()
-            image.save(buffer, format="PNG")
-            return buffer.getvalue()
-        finally:
-            document.close()
+        with _pdf_lock, pdfium.PdfDocument(data) as document:
+            if not 1 <= page_number <= len(document):
+                raise ValueError(f"PDF 页码应在 1 到 {len(document)} 之间")
+            page = document[page_number - 1]
+            try:
+                size = max(page.get_size())
+                bitmap = page.render(scale=min(scale, 4096 / max(1, size)))
+                try:
+                    image = bitmap.to_pil().copy()
+                finally:
+                    bitmap.close()
+            finally:
+                page.close()
+        buffer = io.BytesIO()
+        image.save(buffer, format="PNG")
+        return buffer.getvalue()
     except Exception as exc:
         raise ValueError(f"PDF preview failed: {exc}") from exc
-    finally:
-        try:
-            os.unlink(path)
-        except OSError:
-            pass
 
 
 def render_dxf_svg(data: bytes) -> bytes:

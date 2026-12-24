@@ -1,4 +1,5 @@
 -r requirements.txt
+h5py==3.13.0
 pytest==9.0.2
 httpx==0.28.1
 pypdf==6.9.1

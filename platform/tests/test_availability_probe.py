@@ -70,5 +70,8 @@ def test_compute_report_uptime_and_latency():
 
     empty = compute_report([])
     assert empty["samples"] == 0
-    assert empty["uptime"] == 1.0
+    assert empty["uptime"] is None
+    assert empty["uptime_display"] == "N/A"
+    assert empty["sample_status"] == "no_samples"
     assert empty["latency_p50_ms"] is None
+    assert compute_report([records[1]])["uptime"] == 0.0

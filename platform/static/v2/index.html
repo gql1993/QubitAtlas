@@ -7,6 +7,43 @@
   <title>QubitAtlas · 超导量子工程设计与仿真平台</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./rabi.css">
+  <link rel="stylesheet" href="./sheets.css">
+  <link rel="stylesheet" href="./device.css">
+  <link rel="stylesheet" href="./design.css">
+  <link rel="stylesheet" href="./field.css">
+  <link rel="stylesheet" href="./field-review.css">
+  <link rel="stylesheet" href="./readiness.css">
+  <link rel="stylesheet" href="./studies.css">
+  <link rel="stylesheet" href="./inverse.css">
+  <link rel="stylesheet" href="./spectroscopy.css">
+  <link rel="stylesheet" href="./objects.css">
+  <link rel="stylesheet" href="./object-materials.css">
+  <link rel="stylesheet" href="./object-checks.css">
+  <link rel="stylesheet" href="./drawing-drafts.css">
+  <link rel="stylesheet" href="./drawing-edits.css">
+  <link rel="stylesheet" href="./drawing-analysis.css">
+  <link rel="stylesheet" href="./circuit-bridge.css">
+  <script defer src="./circuit-bridge.js"></script>
+  <script defer src="./drawing-analysis.js"></script>
+  <link rel="stylesheet" href="./drawing-markups.css">
+  <script defer src="./drawing-markups.js"></script>
+  <script defer src="./drawing-edits.js"></script>
+  <script defer src="./drawing-drafts.js"></script>
+  <script defer src="./spectroscopy.js"></script>
+  <script defer src="./inverse.js"></script>
+  <script defer src="./design.js"></script>
+  <script defer src="./field.js"></script>
+  <script defer src="./field-review.js"></script>
+  <script defer src="./readiness.js"></script>
+  <script defer src="./studies.js"></script>
+  <script defer src="./device.js"></script>
+  <script defer src="./rabi.js"></script>
+  <script defer src="./sheets.js"></script>
+  <script defer src="./object-materials.js"></script>
+  <script defer src="./object-checks.js"></script>
+  <script defer src="./drawing-guide.js"></script>
+  <script defer src="./objects.js"></script>
   <script defer src="./app.js"></script>
 </head>
 <body>
@@ -30,10 +67,12 @@
       </form>
     </div>
   </header>
+  <div id="preview-scope" role="status" hidden>本机预览 · 在数据库副本中操作，新增内容不会同步至原服务。</div>
 
   <nav class="tabs" aria-label="工作台视图">
     <button type="button" data-view="overview" class="active">总览</button>
     <button type="button" data-view="objects">工程对象</button>
+    <button type="button" data-view="device">器件关联</button>
     <button type="button" data-view="interfaces">接口</button>
     <button type="button" data-view="models">模型交付</button>
     <button type="button" data-view="drawings">图纸</button>
@@ -42,6 +81,7 @@
     <button type="button" data-view="simulations">仿真</button>
     <button type="button" data-view="benchmarks">基准</button>
     <button type="button" data-view="measurements">测次</button>
+    <button type="button" data-view="rabi">单比特 Rabi</button>
     <button type="button" data-view="parameters">参数</button>
     <button type="button" data-view="master">需求与BOM</button>
     <button type="button" data-view="impact">变更影响</button>
@@ -50,6 +90,158 @@
   </nav>
 
   <main>
+    <section id="view-device" class="view" hidden>
+      <div id="dv-content"></div>
+      <dialog id="dv-dialog" aria-labelledby="dv-dialog-title"></dialog>
+    </section>
+    <section id="view-rabi" class="view" hidden>
+      <div class="rb-head">
+        <div>
+          <div class="overview-eyebrow">SQ01-CASE-001</div>
+          <h1>单比特 Rabi 复算与验证</h1>
+        </div>
+        <div class="rb-modes" role="group" aria-label="数据来源">
+          <button id="rb-reference" aria-pressed="true">公开实测 · Q3</button>
+          <button id="rb-sq01" aria-pressed="false">SQ-01 · 导入测次</button>
+        </div>
+        <div class="rb-actions">
+          <button data-rb-download="protocol.md">案例卡</button>
+          <button class="primary" id="rb-export" disabled>导出复算包</button>
+        </div>
+      </div>
+      <p class="notice" id="rb-error" role="alert" hidden></p>
+      <div class="rb-grid">
+        <section class="panel rb-plot">
+          <div class="panel-head">
+            <h2 id="rb-title">实测、拟合与残差</h2>
+            <label id="rb-selector">驱动频率 <select id="rb-slice" disabled></select></label>
+          </div>
+          <div id="rb-guide" hidden>
+            <ol>
+              <li>固定载频和幅度，按区组记录各个实际脉冲时长的判读计数。</li>
+              <li>导入 A 后核对拟合残差、区组漂移与硬件时钟，冻结每个 X 的实发脉宽。先导出 A 复算包留档。</li>
+              <li>对同一样品另开测次，各区组都运行 I、X、XX，再导入 B 检查反转和回返。</li>
+            </ol>
+            <p>HDF5 计数或单发 IQ 可按 <code>platform/scripts/rabi-inputs.md</code> 在本地转换。请保留原始文件与判别参数。平均读出幅度无法还原逐发计数。</p>
+          </div>
+          <div class="rb-stats" id="rb-stats" aria-live="polite"></div>
+          <div id="rb-legend" class="rb-actions">
+            <span class="rb-dot">实测</span><span class="rb-line">衰减振荡拟合</span>
+            <span class="rb-dot rb-res">残差（实测 − 拟合）</span><span id="rb-prediction-key" class="rb-line rb-model">理想 P₁</span>
+          </div>
+          <div id="rb-chart"></div>
+          <div id="rb-cursor" class="rb-note" aria-live="off"></div>
+          <div id="rb-caption" class="rb-note"></div>
+          <details id="rb-points" hidden>
+            <summary>查看逐点数据</summary>
+            <div class="rb-scroll"></div>
+          </details>
+        </section>
+
+        <aside class="rb-side">
+          <section class="panel" id="rb-source">
+            <div class="panel-head"><h2>外部样品 Q3</h2><span class="badge blue">公开实测</span></div>
+            <div id="rb-summary"></div>
+            <p>Sah 等（2024）使用另一台器件采集。独立复算仅验证软件分析流程。SQ-01 需单独采集数据。</p>
+            <div class="rb-actions">
+              <a href="https://www.nature.com/articles/s42005-024-01733-3#Fig4" target="_blank" rel="noopener">论文图 4e ↗</a>
+              <a href="https://doi.org/10.5281/zenodo.11234843" target="_blank" rel="noopener">Zenodo 原始数据 ↗</a>
+              <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>
+            </div>
+          </section>
+
+          <section class="panel" id="rb-import" hidden>
+            <div class="panel-head"><h2>SQ-01 计数数据</h2><button id="rb-clear">清除</button></div>
+            <p class="rb-note">CSV 将发送到当前工作台计算。页面重载后需重新导入。更换 A 或切换来源会清除预测和频谱参数。</p>
+            <div class="rb-actions">
+              <button data-rb-download="templates/scan.csv">下载 A 模板</button>
+              <button data-rb-download="templates/check.csv">下载 B 模板</button>
+            </div>
+            <label class="field">A · 定频、定幅扫时长
+              <input type="file" id="rb-scan" accept=".csv,text/csv">
+            </label>
+            <div id="rb-a-status" class="rb-note" role="status"></div>
+            <form id="rb-freeze-form">
+              <label class="field">每个 X 实发脉宽 (ns)
+                <input id="rb-pulse" type="number" min="0.000000001" max="1000000" step="any" required disabled>
+              </label>
+              <button id="rb-freeze" class="primary" disabled>冻结脉宽</button>
+            </form>
+            <div id="rb-frozen" class="rb-note" role="status"></div>
+            <label class="field">B · 另一测次的 I、X、XX 计数
+              <input type="file" id="rb-check" accept=".csv,text/csv" disabled>
+            </label>
+            <div id="rb-b-status" class="rb-note" role="status"></div>
+            <div id="rb-warnings" role="alert"></div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head"><h2>QuTiP 条件预测</h2><span class="badge green">理想两能级</span></div>
+            <form id="rb-model-form">
+              <div class="rb-fields">
+                <label class="field">共振 Rabi 频率 (MHz)
+                  <input name="drive_mhz" type="number" value="17.6" min="0.000000001" max="1000" step="any" required>
+                </label>
+                <label class="field">失谐 (MHz)
+                  <input name="detuning_mhz" type="number" value="0" min="-1000" max="1000" step="any" required>
+                </label>
+              </div>
+              <button>更新预测</button>
+              <span class="rb-note" id="rb-model-status" role="status"></span>
+            </form>
+            <p>从 |0⟩ 出发，使用矩形脉冲。<span id="rb-default-note">默认的 17.6 MHz 来自外部 Q3 联合估计，仅作演示。</span>独立预测需输入另行标定的参数，失谐取载频减去 f₀₁。</p>
+            <div id="rb-model-info"></div>
+          </section>
+        </aside>
+      </div>
+      <section class="panel" id="rb-validation" hidden></section>
+      <div class="rb-grid">
+        <section class="panel">
+          <div class="panel-head"><h2>SQ-01 测控与时序</h2><span class="muted">示意图 · 时间未按比例绘制</span></div>
+          <div id="rb-sheet-links" hidden></div>
+          <p><a class="device-link" href="#device/OBJ-Q1">Q1 器件关联与能谱</a></p>
+          <div id="rb-chain" class="rb-actions">
+            <button data-rb-trace="OBJ-CONTROL">测控机架</button> →
+            <button data-rb-trace="OBJ-Q1">Q1 · Transmon</button>
+            <button data-rb-trace="OBJ-SQUID">SQUID · JJ-A / JJ-B</button> →
+            <button data-rb-trace="OBJ-R1">R1 · 读出谐振腔</button> →
+            <button data-rb-trace="OBJ-ACQ">采集与解调</button>
+          </div>
+          <div id="rb-timing" role="img" aria-label="固定 Z 偏置，XY 通道扫脉宽，随后开启读出并积分，等待复位">
+            <div class="rb-instruments"><span>Z 偏置源</span><span>XY 波形源</span><span>读出源</span><span>采集卡</span></div>
+            <div class="rb-waveforms">
+              <svg viewBox="78 0 627 116" preserveAspectRatio="none" aria-hidden="true">
+                <g stroke="#b7c7db" stroke-dasharray="3,3"><path d="M119 8v103 M325 8v103 M391 8v103 M556 8v103"/></g>
+                <g stroke-width="2" fill="none">
+                  <path stroke="#7085a0" d="M78 16H705"/>
+                  <path stroke="#2861b5" d="M78 53H119V34H325V53H705"/>
+                  <path stroke="#b36721" d="M78 82H391V63H556V82H705"/>
+                  <path stroke="#16796a" d="M78 111H420V92H548V111H705"/>
+                </g>
+              </svg>
+              <span>扫时长 t</span><span>读出</span><span>积分</span><span>等待复位</span>
+            </div>
+          </div>
+          <p>固定磁通偏置。B 的 I 保持空闲，X 施加一次冻结脉冲，XX 连续施加两次同相脉冲。实际设备、通道、延迟和积分窗口记入案例卡。</p>
+        </section>
+        <details class="panel" id="rb-device">
+          <summary>从双结 SQUID 估计 Transmon 频谱</summary>
+          <p>表中初值仅作演示。假设 n<sub>g</sub> = 0、环路电感可忽略。按下计算后，复算包将附带本组参数。</p>
+          <form id="rb-device-form">
+            <div class="rb-fields">
+              <label class="field">JJ-A 临界电流 (nA)<input name="ic1_na" type="number" min="0.01" max="500" step="any" value="25" required></label>
+              <label class="field">JJ-B 临界电流 (nA)<input name="ic2_na" type="number" min="0.01" max="500" step="any" value="23" required></label>
+              <label class="field">总电容 (fF)<input name="capacitance_ff" type="number" min="1" max="1000" step="any" value="85" required></label>
+              <label class="field">外磁通 Φ/Φ₀<input name="flux_phi0" type="number" min="-1" max="1" step="any" value="0" required></label>
+            </div>
+            <button>计算频谱</button>
+            <button id="rb-device-clear" type="button">移除结果</button>
+          </form>
+          <div id="rb-device-info" role="status"></div>
+        </details>
+      </div>
+    </section>
+
     <section id="view-overview" class="view">
       <div class="overview-layout">
         <section class="panel overview-main">
@@ -58,6 +250,7 @@
               <div class="overview-eyebrow" id="overview-eyebrow">项目总览</div>
               <h2 id="overview-title">工程总览</h2>
               <p>从现有图纸、外部交付、模型求解到样品测次的可追溯闭环。</p>
+              <a class="device-link" href="#device/OBJ-Q1">查看芯片、器件参数与仿真关联</a>
             </div>
             <div id="overview-status" class="overview-status"></div>
           </div>
@@ -81,19 +274,18 @@
     </section>
 
     <section id="view-objects" class="view" hidden>
-      <div class="split">
-        <section class="panel">
+      <div class="ob-split">
+        <section class="panel ob-tree">
           <div class="panel-head">
-            <h2>对象分解</h2>
+            <h2>产品结构</h2>
             <div class="head-actions"><span id="object-count" class="muted"></span><button type="button" id="new-object" class="primary">＋ 新增</button></div>
           </div>
           <div id="new-object-form"></div>
+          <input type="search" id="ob-find" placeholder="搜索名称、编号、类型" aria-label="搜索工程对象">
           <div id="object-list" class="list"></div>
+          <button type="button" data-guide="files" class="ob-reference">制图规范与 CAD 模板 ↗</button>
         </section>
-        <section class="panel">
-          <div class="panel-head"><h2>对象追溯</h2></div>
-          <div id="trace" class="trace"><p class="muted">选择左侧对象查看追溯。</p></div>
-        </section>
+        <section id="trace" aria-label="工程对象档案"></section>
       </div>
     </section>
 
@@ -132,9 +324,13 @@
     </section>
 
     <section id="view-drawings" class="view" hidden>
+      <div class="ob-tools"><button type="button" id="draft-entry" class="primary">＋ AI 辅助绘图</button>
+        <button type="button" id="edit-entry">识图改图与仿真</button>
+        <button data-guide="files">制图规范与 CAD 模板</button><button data-guide="atlas">B.2 图册送审索引</button></div>
+      <section class="panel" id="sheet-index" hidden></section>
       <div class="gallery-head">
         <h2>图纸预览</h2>
-        <span class="muted">点击卡片查看详情；DXF/PDF 自动渲染，DWG/VSDX 下载后打开</span>
+        <span class="muted">点击卡片查看图纸与修订。DWG 解析预览仅作参考，几何尺寸须回查原件。</span>
       </div>
       <div id="drawing-gallery" class="drawing-gallery"></div>
       <div class="split">
@@ -143,7 +339,6 @@
             <h2>图纸台账</h2>
             <div class="head-actions"><span id="drawing-count" class="muted"></span><button type="button" id="new-drawing" class="primary">＋ 新增</button></div>
           </div>
-          <div id="new-drawing-form"></div>
           <div id="drawing-list" class="list"></div>
         </section>
         <section class="panel">
@@ -178,6 +373,7 @@
             <div class="head-actions"><span id="delivery-count" class="muted"></span><button type="button" id="new-delivery" class="primary">＋ 新增</button></div>
           </div>
           <div id="new-delivery-form"></div>
+          <a class="device-link" href="#device/OBJ-CHIP">关联 GDS 与芯片器件</a>
           <div id="delivery-list" class="list"></div>
         </section>
         <section class="panel">
@@ -195,6 +391,7 @@
             <div class="head-actions"><span id="simulation-count" class="muted"></span><button type="button" id="new-simulation" class="primary">＋ 运行</button></div>
           </div>
           <div id="new-simulation-form"></div>
+          <a class="device-link" href="#device/OBJ-Q1">从器件参数计算 Q1 能谱</a>
           <div id="simulation-list" class="list"></div>
         </section>
         <section class="panel">
@@ -222,6 +419,7 @@
     </section>
 
     <section id="view-measurements" class="view" hidden>
+      <section id="sp-intake" class="panel" aria-label="Q1 真机频谱导入" hidden></section>
       <div class="split">
         <section class="panel">
           <div class="panel-head"><h2>样品与测次</h2><span id="measurement-count" class="muted"></span></div>
@@ -242,6 +440,7 @@
             <div class="head-actions"><span id="parameter-count" class="muted"></span><button type="button" id="new-parameter" class="primary">＋ 新增</button></div>
           </div>
           <div id="new-parameter-form"></div>
+          <a class="device-link" href="#device/OBJ-Q1">录入与复核器件参数</a>
           <div id="parameter-list" class="list"></div>
         </section>
         <section class="panel">
@@ -339,5 +538,19 @@
   </main>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <dialog id="drawing-studio" aria-labelledby="dd-heading">
+    <header class="dd-head">
+      <h2 id="dd-heading">新增图纸</h2>
+      <div class="dd-switch">
+        <button type="button" id="dd-assist" aria-pressed="true">AI 辅助绘图</button>
+        <button type="button" id="dd-edit">从原图改绘</button>
+        <button type="button" id="dd-manual" aria-pressed="false">登记与上传</button>
+      </div>
+      <button type="button" id="dd-close" aria-label="关闭新增图纸">×</button>
+    </header>
+    <div id="dd-notice" role="status" hidden></div>
+    <div id="dd-work"></div>
+    <div id="new-drawing-form" hidden></div>
+  </dialog>
 </body>
 </html>

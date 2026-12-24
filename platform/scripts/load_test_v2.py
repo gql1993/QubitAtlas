@@ -8,10 +8,12 @@ substitute for the intranet PostgreSQL acceptance test.
 Run from ``platform/``:
 
     python scripts/load_test_v2.py
+    python scripts/load_test_v2.py --large  # 10k objects, 50k edges and 2k drawings, pages of 100
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import random
 import statistics
@@ -48,7 +50,7 @@ SYSTEM = "USR-SYSTEM"
 ARTIFACT_SHA = "a" * 64
 
 
-def seed_database(url: str) -> list[str]:
+def seed_database(url: str, *, large=False) -> list[str]:
     engine = create_engine(url, connect_args={"check_same_thread": False})
     Base.metadata.create_all(engine)
     sessions = sessionmaker(engine, expire_on_commit=False)
@@ -83,11 +85,13 @@ def seed_database(url: str) -> list[str]:
 
         parents = {0: [None]}
         for level in range(6):
-            count = {0: 1, 1: 5, 2: 20, 3: 100, 4: 150, 5: 224}[level]
+            count = ((1, 19, 80, 500, 2000, 7400) if large else (1, 5, 20, 100, 150, 224))[level]
             current_parents = parents.get(level, [None])
             next_parents: list[str] = []
             for index in range(count):
                 object_id = f"OBJ-L{level}-{index:04d}"
+                if index % 1000 == 0:
+                    session.flush()
                 object_ids.append(object_id)
                 next_parents.append(object_id)
                 parent_id = (
@@ -103,6 +107,7 @@ def seed_database(url: str) -> list[str]:
                         name=f"Object {level}-{index}",
                         configuration_id=CONFIG_ID,
                         lifecycle_status="active",
+                        current_revision_id=f"OREV-{object_id}",
                     )
                 )
                 session.add(
@@ -117,14 +122,7 @@ def seed_database(url: str) -> list[str]:
                 )
             parents[level + 1] = next_parents
         session.flush()
-        for object_id in object_ids:
-            session.execute(
-                Object.__table__.update()
-                .where(Object.__table__.c.id == object_id)
-                .values(current_revision_id=f"OREV-{object_id}")
-            )
-
-        for index in range(200):
+        for index in range(2000 if large else 200):
             drawing_id = f"DWG-PERF-{index:04d}"
             revision_id = f"REV-PERF-{index:04d}"
             session.add(
@@ -153,7 +151,9 @@ def seed_database(url: str) -> list[str]:
                 )
             )
 
-        for index in range(2000):
+        for index in range(50000 if large else 2000):
+            if index % 1000 == 0:
+                session.flush()
             source = rng.choice(object_ids)
             target = rng.choice(object_ids)
             if source == target:
@@ -186,6 +186,18 @@ def p95(values: list[float]) -> float:
 
 
 def measure(client: TestClient, object_ids: list[str]) -> dict:
+    large = len(object_ids) == 10000
+
+    def page(index, drawings=False):
+        params = {"project_id": PROJECT_ID}
+        if not drawings:
+            params["level"] = 5
+        if large:
+            params.update(limit=100, offset=100*(index%(20 if drawings else 74)))
+        response = client.get("/v1/drawings" if drawings else "/v1/objects", params=params)
+        if large and response.is_success and len(response.json()["items"]) != 100:
+            raise RuntimeError("Page size mismatch")
+        return response
     def timed(call):
         start = time.perf_counter()
         response = call()
@@ -195,18 +207,10 @@ def measure(client: TestClient, object_ids: list[str]) -> dict:
         return elapsed
 
     object_latencies = [
-        timed(
-            lambda: client.get(
-                "/v1/objects", params={"project_id": PROJECT_ID, "level": 5}
-            )
-        )
-        for _ in range(60)
+        timed(lambda: page(i)) for i in range(60)
     ]
     drawing_latencies = [
-        timed(
-            lambda: client.get("/v1/drawings", params={"project_id": PROJECT_ID})
-        )
-        for _ in range(60)
+        timed(lambda: page(i, True)) for i in range(60)
     ]
     trace_latencies = [
         timed(
@@ -219,22 +223,9 @@ def measure(client: TestClient, object_ids: list[str]) -> dict:
 
     def reader(index: int) -> list[float]:
         results = []
-        for _ in range(20):
-            results.append(
-                timed(
-                    lambda: client.get(
-                        "/v1/objects",
-                        params={"project_id": PROJECT_ID, "level": 5},
-                    )
-                )
-            )
-            results.append(
-                timed(
-                    lambda: client.get(
-                        "/v1/drawings", params={"project_id": PROJECT_ID}
-                    )
-                )
-            )
+        for i in range(20):
+            results.append(timed(lambda: page(index*20+i)))
+            results.append(timed(lambda: page(index+i, True)))
         return results
 
     start = time.perf_counter()
@@ -260,15 +251,21 @@ def measure(client: TestClient, object_ids: list[str]) -> dict:
             "p95": p95(concurrent),
             "wall_seconds": elapsed,
         },
-        "dataset": {"objects": 500, "dependency_edges": 2000, "drawings": 200},
+        "dataset": ({"objects": 10000, "dependency_edges": 50000, "drawings": 2000}
+                    if large else {"objects": 500, "dependency_edges": 2000, "drawings": 200}),
+        "page_size": 100 if large else None,
+        "environment": "Temporary SQLite, local FastAPI TestClient, synthetic metadata",
     }
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--large", action="store_true")
+    args = parser.parse_args()
     with tempfile.TemporaryDirectory() as directory:
         db_path = Path(directory) / "load.db"
         url = f"sqlite:///{db_path.as_posix()}"
-        object_ids = seed_database(url)
+        object_ids = seed_database(url, large=args.large)
         app = create_v2_app(database_url=url, auto_create=False, data_dir=directory)
         client = TestClient(app)
         result = measure(client, object_ids)

@@ -3,6 +3,7 @@
 The worker polls queued jobs through HTTP, claims them and dispatches:
 
 * ``simulation`` -> calls the built-in simulation execution endpoint;
+* ``study_archive`` -> supervises a server-side isolated replay and atomic archive;
 * ``cad_pdf``    -> marks the job blocked because no licensed CAD adapter is
   configured in this development environment. A real CAD worker should upload
   the produced PDF through ``POST /v1/jobs/{id}/complete-cad`` instead.
@@ -15,6 +16,7 @@ Run from ``platform/`` after starting ``app.v2.main``:
 Environment:
     PLATFORM_V2_API_URL      default http://127.0.0.1:8766
     PLATFORM_V2_WORKER_TOKEN optional bearer token
+    PLATFORM_V2_WORKER_TIMEOUT_SECONDS study request timeout (default 330)
 """
 
 from __future__ import annotations
@@ -39,7 +41,8 @@ def _request(method: str, path: str, body: dict | None = None) -> dict:
     request = Request(
         f"{API_URL}{path}", data=data, headers=headers, method=method
     )
-    with urlopen(request, timeout=30) as response:
+    timeout = int(os.getenv("PLATFORM_V2_WORKER_TIMEOUT_SECONDS", "330")) if path.endswith("/execute-study") else 30
+    with urlopen(request, timeout=timeout) as response:
         payload = response.read().decode("utf-8")
         return json.loads(payload) if payload else {}
 
@@ -51,6 +54,9 @@ def _process(job: dict) -> None:
     if job_type == "simulation":
         _request("POST", f"/v1/jobs/{job_id}/execute-simulation")
         print(f"simulation job completed: {job_id}")
+    elif job_type == "study_archive":
+        result = _request("POST", f"/v1/jobs/{job_id}/execute-study")
+        print(f"study job {result['status']}: {job_id} {result.get('error_code') or ''}")
     elif job_type == "cad_pdf":
         _request(
             "POST",
@@ -73,15 +79,17 @@ def _process(job: dict) -> None:
         print(f"unsupported job blocked: {job_id} ({job_type})")
 
 
-def run_once() -> int:
+def run_once(studies_only: bool = False) -> int:
     jobs = _request("GET", "/v1/jobs?status=queued").get("items", [])
     for job in jobs:
+        if studies_only and job["type"] != "study_archive":
+            continue
         try:
             _process(job)
         except HTTPError as exc:
             print(f"job {job.get('id')} failed with HTTP {exc.code}")
-        except URLError as exc:
-            print(f"API unavailable: {exc.reason}")
+        except (URLError, TimeoutError) as exc:
+            print(f"API unavailable: {getattr(exc, 'reason', exc)}")
             return 1
     return 0
 
@@ -89,13 +97,14 @@ def run_once() -> int:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--once", action="store_true", help="process one polling round")
+    parser.add_argument("--studies-only", action="store_true", help="leave CAD and other jobs for their workers")
     parser.add_argument("--interval", type=float, default=5.0, help="poll interval seconds")
     args = parser.parse_args()
 
     if args.once:
-        raise SystemExit(run_once())
+        raise SystemExit(run_once(args.studies_only))
     while True:
-        run_once()
+        run_once(args.studies_only)
         time.sleep(max(1.0, args.interval))
 
 

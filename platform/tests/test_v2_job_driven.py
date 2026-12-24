@@ -133,6 +133,15 @@ def test_cad_job_completes_release_and_publishes(tmp_path):
     assert published.status_code == 200, published.text
     assert published.json()["status"] == "published"
 
+    # Workflow simulation can exercise the approval sequence on a fixture.
+    # Its placeholder source must never appear as real publication evidence.
+    coverage = client.get("/v1/provenance/coverage", params={"project_id": "PRJ-SQ01"}).json()
+    assert coverage["total"] == 0 and coverage["coverage"] is None
+    assert coverage["excluded"] == [{"release_id": release_id, "evidence_kind": "placeholder"}]
+    assert coverage["simulation_runs"]["excluded"] == 5
+    assert coverage["simulation_runs"]["total"] == 0
+    assert coverage["simulation_runs"]["publication_coverage"] is None
+
     provenance = client.get(f"/v1/provenance/drawing_release/{release_id}")
     assert provenance.status_code == 200
     assert provenance.json()["complete"] is True

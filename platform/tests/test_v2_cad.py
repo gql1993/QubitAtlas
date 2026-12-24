@@ -10,7 +10,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from app.v2.api import create_v2_app
-from app.v2.models import Base
+from app.v2.models import Base, ToolManifest
 from app.v2.seed import seed_golden_cases
 
 
@@ -57,6 +57,24 @@ def _release(client):
             "input_baseline_id": baseline["id"],
         },
     ).json()["id"]
+
+
+def test_registered_cad_profile_is_bound_and_disable_blocks_execution(tmp_path, monkeypatch):
+    monkeypatch.delenv("PLATFORM_CAD_EXECUTABLE", raising=False)
+    client = _client(tmp_path)
+    items = client.post("/v1/tools/study-presets").json()["items"]
+    tool_id = next(t["id"] for t in items if "cad_pdf" in t["capabilities"])
+    release_id = _release(client)
+    job = client.post(f"/v1/drawing-releases/{release_id}/cad-jobs").json()
+    assert job["tool_id"] == tool_id
+    with client.app.state.sessions() as session:
+        session.get(ToolManifest, tool_id).status = "disabled"
+        session.commit()
+    client.post(f"/v1/jobs/{job['id']}/claim")
+    blocked = client.post(f"/v1/jobs/{job['id']}/execute-cad")
+    assert blocked.status_code == 409
+    assert "停用" in blocked.json()["detail"]["message"]
+    assert client.get(f"/v1/jobs/{job['id']}").json()["status"] == "blocked"
 
 
 def test_cad_adapter_default_unavailable_and_job_blocked(tmp_path, monkeypatch):

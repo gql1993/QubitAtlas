@@ -16,6 +16,7 @@ drawing verified; candidates must be reviewed by an engineer in the workbench.
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import sys
@@ -30,6 +31,7 @@ from sqlalchemy import create_engine, select  # noqa: E402
 from sqlalchemy.orm import sessionmaker  # noqa: E402
 
 from app.v2.api import create_v2_app  # noqa: E402
+from app.v2.drawing_sheets import DIGESTS  # noqa: E402
 from app.v2.models import (  # noqa: E402
     DesignDelivery,
     Drawing,
@@ -40,7 +42,7 @@ from app.v2.models import (  # noqa: E402
 PLATFORM_DIR = Path(__file__).resolve().parents[1]
 WORKSPACE = PLATFORM_DIR.parent
 DEFAULT_URL = "sqlite:///data/platform_v2.sqlite3"
-MEASUREMENT_ZIP = WORKSPACE / "001T-1-2-4测量框图与测量原理图.zip"
+PACKAGE_NAME = "001T-1-2-4测量框图与测量原理图"
 
 
 def _fix_zip_name(name: str) -> str:
@@ -50,16 +52,24 @@ def _fix_zip_name(name: str) -> str:
         return name
 
 
-def _archive_members(path: Path) -> dict[str, bytes]:
-    if not path.is_file():
-        return {}
+def _measurement_members(root: Path) -> dict[str, bytes]:
+    """Accept the named package in ZIP and/or expanded form, including nested folders."""
     members: dict[str, bytes] = {}
-    with zipfile.ZipFile(path) as archive:
-        for info in archive.infolist():
-            if info.is_dir():
-                continue
-            name = _fix_zip_name(info.filename)
-            members[Path(name).name] = archive.read(info)
+
+    def remember(name: str, data: bytes):
+        if members.setdefault(name, data) != data:
+            raise ValueError(f"图包内有同名不同内容的文件，请核对版本后再导入 {name}")
+
+    path = root / (PACKAGE_NAME + ".zip")
+    if path.is_file():
+        with zipfile.ZipFile(path) as archive:
+            for info in archive.infolist():
+                name = Path(_fix_zip_name(info.filename)).name
+                if not info.is_dir() and name.lower().endswith(".dwg"):
+                    remember(name, archive.read(info))
+    for item in (root / PACKAGE_NAME).rglob("*.dwg"):
+        if item.is_file():
+            remember(item.name, item.read_bytes())
     return members
 
 
@@ -73,7 +83,7 @@ def _media_type(filename: str) -> str:
     }.get(suffix, "application/octet-stream")
 
 
-def _drawing_specs(zip_members: dict[str, bytes]) -> list[dict[str, Any]]:
+def _drawing_specs(zip_members: dict[str, bytes], root: Path = WORKSPACE) -> list[dict[str, Any]]:
     def zipped(name: str) -> bytes | None:
         return zip_members.get(name)
 
@@ -83,7 +93,7 @@ def _drawing_specs(zip_members: dict[str, bytes]) -> list[dict[str, Any]]:
             "title": "Rabi 时序图",
             "kind": "test_timing",
             "object_id": "OBJ-WAVE",
-            "source": WORKSPACE / "rabi_timing.dxf",
+            "source": root / "rabi_timing.dxf",
             "source_revision": "WS-RABI-A",
             "notes": "工作区现有 Rabi DXF；文本标注 CLK/XY/Z/READ IN/READ OUT、0–2050 ns。DXF 单位标记为 m，需工程确认。",
         },
@@ -92,7 +102,7 @@ def _drawing_specs(zip_members: dict[str, bytes]) -> list[dict[str, Any]]:
             "title": "T1 时序图",
             "kind": "test_timing",
             "object_id": "OBJ-WAVE",
-            "source": WORKSPACE / "t1_timing.dxf",
+            "source": root / "t1_timing.dxf",
             "source_revision": "WS-T1-A",
             "notes": "工作区现有 T1 DXF；时间轴 0–2150 ns。DXF 单位标记为 m，需工程确认。",
         },
@@ -101,7 +111,7 @@ def _drawing_specs(zip_members: dict[str, bytes]) -> list[dict[str, Any]]:
             "title": "T2* 时序图",
             "kind": "test_timing",
             "object_id": "OBJ-WAVE",
-            "source": WORKSPACE / "t2star_timing.dxf",
+            "source": root / "t2star_timing.dxf",
             "source_revision": "WS-T2STAR-A",
             "notes": "工作区现有 T2* DXF；时间轴 0–2150 ns。DXF 单位标记为 m，需工程确认。",
         },
@@ -110,25 +120,25 @@ def _drawing_specs(zip_members: dict[str, bytes]) -> list[dict[str, Any]]:
             "title": "测量原理图",
             "kind": "measurement_diagram",
             "object_id": "OBJ-ACQ",
-            "source": WORKSPACE / "原理图6.dwg",
+            "source": root / "原理图6.dwg",
             "source_revision": "WS-SCHEMATIC-A",
-            "notes": "工作区现有测量原理图 DWG；DWG 解析需授权 CAD。PDF/VSDX 作为同一图纸包的导出件另行登记。",
+            "notes": "现有 DWG 图号 GJ2.455.004FL 对应 Rabi 主题，仅与 PDF 第 4 页对照。几何及版本待核。",
         },
         {
             "number": "SQ01-MEAS-VSDX",
             "title": "测量原理图（Visio 源）",
             "kind": "measurement_diagram",
             "object_id": "OBJ-ACQ",
-            "source": WORKSPACE / "原理图6.vsdx",
+            "source": root / "原理图6.vsdx",
             "source_revision": "WS-SCHEMATIC-VSDX",
-            "notes": "测量原理图的可编辑 Visio 源；与 DWG/PDF 同源，待工程确认版本一致性。",
+            "notes": "可编辑 Visio 图册。按页核对 PDF，原始修订关系待确认。",
         },
         {
             "number": "SQ01-MEAS-PDF",
             "title": "测量原理图（PDF 出图）",
             "kind": "measurement_diagram",
             "object_id": "OBJ-ACQ",
-            "source": WORKSPACE / "原理图6.pdf",
+            "source": root / "原理图6.pdf",
             "source_revision": "WS-SCHEMATIC-PDF",
             "notes": "外部出图 PDF，仅作参考；几何权威仍为 DWG/Visio 源，待工程确认。",
         },
@@ -137,18 +147,18 @@ def _drawing_specs(zip_members: dict[str, bytes]) -> list[dict[str, Any]]:
             "title": "标准随机基准测量框图",
             "kind": "measurement_diagram",
             "object_id": "OBJ-WAVE",
-            "source": WORKSPACE / "标准随机基准测量框图.dwg",
+            "source": root / "标准随机基准测量框图.dwg",
             "source_revision": "WS-RB-A",
-            "notes": "工作区现有随机基准测量框图 DWG；序列参数待测试工程师确认。",
+            "notes": "正文为随机基准测量，标题栏为约瑟夫森结室温电学测量框图，需复核。",
         },
         {
             "number": "SQ01-T2ECHO-BLOCK",
             "title": "T2echo 测量框图",
             "kind": "measurement_diagram",
             "object_id": "OBJ-WAVE",
-            "source": WORKSPACE / "退相干时间T2echo测量框图.dwg",
+            "source": root / "退相干时间T2echo测量框图.dwg",
             "source_revision": "WS-T2ECHO-A",
-            "notes": "工作区现有 T2echo 测量框图 DWG；时序参数待测试工程师确认。",
+            "notes": "正文为 T2echo，标题栏为约瑟夫森结室温电学测量框图，需复核。",
         },
         {
             "number": "SQ01-JJ-ROOM-SCH",
@@ -221,6 +231,9 @@ def _drawing_specs(zip_members: dict[str, bytes]) -> list[dict[str, Any]]:
                 spec["filename"] = source.name
             else:
                 spec["missing"] = str(source)
+    for spec in specs:
+        if "data" in spec and hashlib.sha256(spec["data"]).hexdigest() != DIGESTS[spec["number"]]:
+            spec["notes"] = "原件摘要与已编目版本不同，需重新核对图号、对象和页码。"
     return specs
 
 
@@ -345,13 +358,29 @@ RECIPES = [
 def _main() -> int:
     import os
 
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--source-dir", type=Path, default=WORKSPACE)
+    parser.add_argument("--check-only", action="store_true", help="Compare input bytes without opening a database")
+    args = parser.parse_args()
+    if not args.source_dir.is_dir():
+        parser.error("源目录不存在")
+    zip_members = _measurement_members(args.source_dir)
+    specs = _drawing_specs(zip_members, args.source_dir)
+    if args.check_only:
+        mismatches = []
+        for spec in specs:
+            number = spec["number"]
+            digest = hashlib.sha256(spec["data"]).hexdigest() if "data" in spec else None
+            if digest != DIGESTS[number]:
+                mismatches.append(number)
+            print(number, digest or "missing", "match" if digest == DIGESTS[number] else "check")
+        return int(bool(mismatches))
+
     url = os.getenv("PLATFORM_V2_DATABASE_URL", DEFAULT_URL)
     data_dir = Path(os.getenv("PLATFORM_V2_DATA_DIR", "data"))
     app = create_v2_app(database_url=url, auto_create=False, data_dir=data_dir)
     client = TestClient(app)
 
-    zip_members = _archive_members(MEASUREMENT_ZIP)
-    specs = _drawing_specs(zip_members)
     report: dict[str, Any] = {
         "drawings": {},
         "recipes": 0,
@@ -587,7 +616,9 @@ def _main() -> int:
     deliveries = client.get(
         "/v1/design-deliveries", params={"project_id": "PRJ-SQ01"}
     ).json()["items"]
-    if not any(item["id"] == delivery_id for item in deliveries):
+    if not zip_members:
+        report["delivery"] = "no measurement package"
+    elif not any(item["id"] == delivery_id for item in deliveries):
         created_delivery = client.post(
             "/v1/design-deliveries",
             json={

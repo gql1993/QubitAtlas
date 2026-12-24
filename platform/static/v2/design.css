@@ -1,0 +1,113 @@
+/* Parametric design. The upper and lower plots share the exact same horizontal scale. */
+.qd-work {
+  display:grid; gap:14px; grid-template-columns:minmax(0,1fr);
+  font-variant-numeric:tabular-nums; container-type:inline-size;
+}
+.qd-work button, .qd-work a { touch-action:manipulation; }
+.qd-work :focus-visible { outline:2px solid var(--blue); outline-offset:2px; }
+.qd-work header a { text-decoration:none; margin-right:6px; }
+.qd-tabs {
+  display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:3px;
+  background:#e3eaf4; border-radius:10px; padding:4px;
+}
+#dv-design .qd-tabs button {
+  padding:9px 4px; border:0; background:transparent; color:#45607d; font-weight:600;
+}
+#dv-design .qd-tabs button:hover { background:#f2f7ff; }
+#dv-design .qd-tabs button[aria-pressed=true] {
+  color:var(--blue); background:white; box-shadow:0 1px 4px #384e6e28;
+}
+.qd-tabs button span { margin-right:4px; font:11px ui-monospace, monospace; opacity:.75; }
+.qd-body {
+  display:grid; align-items:start; gap:14px;
+  grid-template-columns:minmax(308px, 26%) minmax(0,1fr);
+}
+.qd-full .qd-body { grid-template-columns:minmax(0,1fr); }
+.qd-results { min-width:0; display:grid; grid-template-columns:minmax(0,1fr); }
+#qd-setup summary b { font-size:14px; color:var(--ink); }
+#qd-source { float:right; color:var(--muted); font-size:11px; }
+#qd-form { display:grid; gap:14px; padding-top:10px; grid-template-columns:minmax(0,1fr); }
+.qd-base,.qd-bounds,.qd-run { min-width:0; }
+.qd-pair,.qd-value,.qd-range { display:grid; align-items:center; gap:6px; margin-block:6px; }
+.qd-pair,.qd-value { grid-template-columns:minmax(0,1.6fr) minmax(0,1fr); }
+.qd-range { grid-template-columns:74px minmax(0,1fr) minmax(0,1fr) 56px; }
+#qd-form input,#qd-form select {
+  width:100%; border:1px solid #c5d4e5; border-radius:6px; padding:6px 5px;
+  background:#fff; color:#182e4a; font-size:12px;
+}
+#qd-form input:invalid { border-color:#c88973; }
+#qd-form input[type=number] { appearance:textfield; -moz-appearance:textfield; }
+#qd-form input::-webkit-inner-spin-button,#qd-form input::-webkit-outer-spin-button { appearance:none; }
+#qd-form .qd-labels { font-size:11px; color:var(--muted); }
+#qd-form h3 { margin:0 0 8px; }
+.qd-bounds, .qd-run { border-top:1px solid var(--line); padding-top:14px; }
+.qd-run button { flex:1 1 112px; }
+#qd-mode-note { padding:8px 9px; border-radius:6px; background:#f4f8fc; }
+#qd-status:not(:empty) { padding:12px; background:white; color:var(--blue); border-radius:8px; }
+#qd-status.qd-error { color:var(--red); background:#fff2f1; }
+#qd-status.qd-notice { color:#895616; background:#fff7e5; }
+#qd-junction { display:flex; gap:4px; }
+#qd-junction button { padding:3px 10px; font-weight:600; }
+#qd-junction button[aria-pressed=true] { background:var(--blue-soft); color:#175ca1; border-color:#a2bddf; }
+#qd-kpi,#qd-readout { display:flex; align-items:stretch; gap:6px; flex-wrap:wrap; }
+#qd-kpi { margin-block:12px; }
+#qd-kpi div,#qd-readout div { flex:1 1 115px; font-size:11px; color:#536881; min-width:0; }
+#qd-kpi div { background:#f4f7fb; padding:8px 10px; border-radius:7px; }
+#qd-kpi b,#qd-readout b { display:block; color:#213e60; font-size:14px; line-height:1.5; }
+#qd-kpi div:first-child { background:#eaf3ff; }
+#qd-kpi div:first-child b { color:#215695; }
+.qd-legends,.qd-legends label,.qd-legends span { display:flex; align-items:center; gap:6px; }
+.qd-legends { flex-wrap:wrap; gap:6px 18px; padding-block:2px 6px; font-size:12px; }
+.qd-legends i { width:17px; height:3px; border-radius:3px; }
+.qd-legends label:nth-child(2) i { background:repeating-linear-gradient(90deg,#087f79 0 5px,transparent 5px 8px)!important; }
+.qd-legends label:has(input) { cursor:pointer; }
+.qd-legends input { accent-color:#7950a2; margin:0; }
+#qd-weak { color:#8f531d; font-size:11px; }
+#qd-weak::before { content:''; width:11px; height:11px; background:#fff4df; border:1px solid #e0b785; }
+#qd-plot { cursor:crosshair; touch-action:pan-y; user-select:none; }
+#qd-plot svg { width:100%; display:block; }
+#qd-plot text { font:11px "Microsoft YaHei UI", sans-serif; fill:#526b87; }
+#qd-plot .qd-axis { font-weight:600; fill:#35577a; }
+#qd-inspector { background:#f5f8fc; border:1px solid #e1eaf3; border-radius:8px; padding:9px 12px; }
+#qd-pin,#qd-use-point { font-size:11px; padding:3px 7px; }
+#qd-readout { padding-block:5px; }
+#qd-readout div { flex-basis:96px; }
+#qd-readout b { color:inherit; }
+#qd-readout .qd-warn { color:#975812; }
+#qd-target { font-size:11px; color:#5f728e; padding-block:4px; }
+#qd-table { max-height:270px; overflow:auto; }
+#qd-table table { width:100%; border-collapse:collapse; white-space:nowrap; }
+#qd-table td,#qd-table th { padding:6px 8px; border-bottom:1px solid #e4ebf5; font-size:11px; text-align:right; }
+#qd-table th { position:sticky; top:0; background:#ecf2fb; }
+#qd-table tr:hover { background:#f3f7fc; }
+#qd-provenance { margin:8px 0; font-size:11px; color:#506580; }
+#qd-provenance code { overflow-wrap:anywhere; }
+@container (min-width: 760px) {
+  .qd-full #qd-form { grid-template-columns:1fr 1fr; gap:14px 28px; }
+  .qd-full .qd-bounds { border:0; padding:0; }
+  .qd-full .qd-run { grid-column:1/-1; }
+  .qd-full .qd-run .dv-actions { max-width:340px; margin-left:auto; }
+}
+@container (max-width: 885px) {
+  .qd-body { grid-template-columns:minmax(0,1fr); }
+}
+@container (min-width: 650px) and (max-width: 885px) {
+  #qd-form { grid-template-columns:1fr 1fr; }
+  .qd-bounds { border:0; padding:0; }
+  .qd-run { grid-column:1/-1; }
+}
+@container (max-width: 650px) {
+  .qd-tabs { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .qd-tabs button span { display:none; }
+  .qd-work .dv-header h1 { font-size:18px; }
+  #qd-setup,#qd-chart { padding:11px; }
+  #qd-readout div { flex-basis:42%; }
+  #qd-kpi { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #qd-kpi b,#qd-readout b { font-size:12px; }
+  #qd-kpi div { padding:7px; }
+  .qd-legends { gap:5px 10px; font-size:11px; }
+  .qd-legends i { width:11px; }
+  #qd-plot text { font-size:10px; }
+  .qd-value { grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); }
+  .qd-range { grid-template-columns:70px minmax(0,1fr) minmax(0,1fr) 49px; gap:4px; }
+}

@@ -1,0 +1,30 @@
+.qs-view{display:grid;gap:16px;color:#172c47;overflow-wrap:anywhere}
+.qs-view h2{font-size:17px;margin:0 0 14px}
+.qs-view .dv-note,.qs-view p{margin:4px 0;line-height:1.65}
+.qs-grid{display:grid;grid-template-columns:minmax(245px,31%) minmax(0,1fr);align-items:start;gap:16px}
+.qs-view .panel{min-width:0;padding:20px}
+#qs-list{max-height:72vh;overflow:auto}
+#qs-list button{display:grid;width:100%;gap:7px;text-align:left;white-space:normal;margin:0 0 9px;padding:12px}
+#qs-list button[aria-pressed=true]{background:#eaf4ff;border-color:#3978a7;color:#11426b}
+#qs-list small{color:#425c72}
+#qs-detail{display:grid;gap:13px}
+.qs-view pre{white-space:pre-wrap;max-height:360px;overflow:auto;background:#f3f6fa;padding:13px}
+.qs-view label{display:block;margin:6px 0;max-width:100%}
+.qs-view select,.qs-view input:not([type=checkbox]){width:100%;min-width:0;max-width:100%;padding:8px}
+.qs-view .dv-actions{flex-wrap:wrap}
+.qs-view .dv-actions>*{min-width:0}
+.qs-inputs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));gap:10px}
+.qs-view summary{cursor:pointer;line-height:1.7}
+#qs-preview:not(:empty){padding:12px;background:#f5f8fc;margin-top:9px}
+.qs-metrics{background:#192f47;color:white;border-radius:9px;padding:17px;display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
+.qs-metrics span{display:grid;gap:6px;font-size:12px;color:#c1dae7}
+.qs-metrics b{color:white;font-size:18px}
+#qs-change{line-height:1.75;overflow-wrap:anywhere}
+#qs-state:empty{display:none}
+#qs-state{color:#894415}
+.qs-table{width:100%;min-width:0;border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabular-nums}
+.qs-table td,.qs-table th{font-size:13px;white-space:normal;padding:9px;text-align:right;border-bottom:1px solid #dae5ef}
+.qs-table th:first-child{text-align:left}
+.qs-table caption{text-align:left;font-weight:bold;font-size:14px;padding:4px 0}
+.qs-table thead{background:#f1f6fa}
+@media(max-width:860px){.qs-grid{grid-template-columns:minmax(0,1fr)}#qs-list{max-height:290px}.qs-view .panel{padding:12px}.qs-table th,.qs-table td{padding:5px 2px;font-size:11px}.qs-view{grid-template-columns:minmax(0,1fr)}}

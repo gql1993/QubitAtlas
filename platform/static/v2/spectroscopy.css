@@ -1,0 +1,51 @@
+#sp-intake {
+  font-size: 12px;
+  line-height: 1.6;
+  margin-bottom: 16px;
+  scroll-margin-top: 16px;
+}
+#sp-intake .sp-line, #sp-intake .sp-tools, #sp-new-sample:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+}
+#sp-intake .sp-line:first-child { justify-content: space-between; }
+#sp-intake h2 span { margin-left: 4px; vertical-align: 1px; }
+#sp-intake a, #measurement-detail a { color: var(--blue); }
+#sp-intake .sp-help { color: var(--muted); }
+#sp-intake #sp-create { border: 0; color: var(--blue); padding: 4px 0; }
+#sp-intake summary { color: var(--blue); cursor: pointer; }
+#sp-intake details[open] { width: 100%; }
+#sp-intake .sp-fields, #measurement-detail .sp-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1.1fr) auto;
+  gap: 10px;
+  align-items: end;
+  margin: 8px 0;
+}
+#sp-intake .field, #measurement-detail .field,
+#sp-intake :is(input,select), #measurement-detail .sp-fields input { min-width: 0; }
+#sp-intake :is(input,select), #measurement-detail .sp-fields :is(input,select) { height: 36px; }
+#sp-intake .sp-fields button:disabled { background: #dce6f3; border-color: var(--line); color: #536680; cursor: not-allowed; }
+#sp-new-sample:not([hidden]), #measurement-detail .sp-fit {
+  background: #f4f8fd;
+  border-radius: 8px;
+  padding: 12px;
+  margin-top: 8px;
+  align-items: end;
+}
+#sp-new-sample .field { min-width: min(100%, 250px); }
+#sp-message, #measurement-detail { overflow-wrap: anywhere; }
+#sp-message:empty { margin: 0; }
+#sp-message:not(:empty) { margin: 8px 0 0; color: var(--orange); }
+#sp-message.sp-error { color: var(--red); }
+#measurement-detail .sp-fit .sp-fields { margin: 0; }
+#measurement-detail .row { flex-wrap: wrap; }
+#measurement-detail .row code { max-width: 100%; }
+@media (max-width: 1000px) {
+  #sp-intake .sp-fields, #measurement-detail .sp-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 540px) {
+  #sp-intake .sp-fields, #measurement-detail .sp-fields { grid-template-columns: minmax(0, 1fr); }
+}

@@ -1,0 +1,106 @@
+#preview-scope {background:#fff4dd;color:#7a4d07;padding:7px 24px;font-size:12px}
+#dd-manual-error {color:var(--red)}
+#drawing-studio {
+  color:var(--ink); border:0; padding:0; width:min(1310px,96vw); max-width:100vw;
+  max-height:95dvh; border-radius:14px; box-shadow:0 24px 100px #08173440;
+  font-size:13px; overscroll-behavior:contain;
+}
+#drawing-studio::backdrop { background:#11223980; }
+#drawing-studio [hidden] {display:none!important}
+#drawing-studio button:disabled {opacity:.5;cursor:default}
+#drawing-studio :is(input,textarea,select,button):focus-visible {outline:2px solid #4583d1;outline-offset:2px}
+.dd-head,.dd-foot,.dd-row,.dd-buttons,.dd-origin {display:flex;align-items:center;gap:10px;justify-content:space-between}
+.dd-head {justify-content:start;padding:13px 20px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#fff;z-index:2}
+.dd-head h2 {font-size:16px;margin-right:15px;white-space:nowrap}
+#dd-close {margin-left:auto;padding:0 7px;font-size:22px;line-height:30px;border:0;color:#637692}
+.dd-switch {display:flex;background:#edf2f8;padding:3px;border-radius:9px}
+.dd-switch button {border:0;background:transparent;color:#526782;white-space:nowrap;padding:7px 14px}
+.dd-switch button[aria-pressed=true] {background:white;color:var(--blue);box-shadow:0 1px 4px #10294721;font-weight:600}
+#dd-work {display:grid;grid-template-columns:minmax(330px,32%) minmax(0,1fr)}
+#dd-notice {background:#fff6e8;color:#835116;font-size:12px;padding:8px 20px}
+.dd-wait {grid-column:1/-1;padding:60px 25px;text-align:center;color:var(--muted)}
+.dd-wait a {color:var(--blue);text-underline-offset:4px}
+#drawing-studio.dd-file {width:min(540px,96vw)}
+#new-drawing-form {padding:4px 22px 14px;color:#526782}
+#new-drawing-form .actions {margin-top:6px}
+#dd-form {overflow:auto;max-height:calc(95dvh - 180px);border-right:1px solid var(--line)}
+#dd-controls {border:0;display:grid;gap:13px;margin:0;min-width:0;padding:20px}
+#dd-controls label {display:grid;min-width:0;gap:5px;color:#435774;line-height:1.5;font-size:12px}
+#dd-controls :is(input,textarea,select) {color:var(--ink);font:inherit;line-height:1.6;min-width:0;max-width:100%;width:100%;padding:7px 9px;border-radius:6px;border:1px solid #cbd7e6;background:white}
+#dd-controls textarea {resize:vertical}
+#dd-controls .dd-row select {color:#255ca1;width:auto;max-width:70%;padding:4px 6px;font-size:12px}
+#dd-controls .dd-request {display:grid;gap:6px;min-width:0;border:1px solid #98b6da;padding:9px;border-radius:9px;background:#fcfdff}
+#dd-undo {padding:6px 8px;color:#395371}
+#dd-controls .dd-request:focus-within {border-color:var(--blue);box-shadow:0 0 0 3px #e6effb}
+#dd-controls #dd-prompt {background:transparent;border:0;outline:none;padding:0 2px;font-size:14px;line-height:1.6}
+#dd-generate {justify-self:end;padding:7px 16px}
+#drawing-studio small,#dd-notes {font-size:11.5px;color:#60728a;line-height:1.6}
+#dd-privacy {margin-top:-4px}
+.dd-sep {border-bottom:1px solid var(--line);margin:3px 0}
+.dd-help {overflow-wrap:anywhere;min-width:0;color:var(--muted);font-size:12px;line-height:1.6}
+.dd-help summary {cursor:pointer;color:var(--blue)}
+.dd-help p {margin:7px 0 0}
+@media(min-width:881px) and (max-height:840px) {
+  #dd-controls {gap:8px;padding:12px 18px}
+  #dd-controls #dd-prompt {height:52px}
+  #dd-spec {gap:7px}
+  .dd-head h2 {margin-block:4px}
+}
+.dd-types {display:flex;flex-wrap:wrap;gap:6px}
+.dd-types button {flex:auto;padding:7px 5px;color:#395371}
+.dd-types button[aria-pressed=true] {color:#1f58a5;background:#eaf3ff;border-color:#7fa8db}
+.dd-pair,.dd-grid {display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.dd-pair {grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}
+#dd-spec {display:grid;gap:12px}
+.dd-board {min-width:0;display:flex;flex-direction:column;background:#edf2f8}
+.dd-cap {padding:14px 20px 10px;color:#2c435f;flex-wrap:wrap}
+.dd-cap .dd-buttons {max-width:100%;gap:5px;justify-content:flex-start}
+.dd-cap .dd-buttons button {padding:6px 9px;font-size:12px}
+#dd-native-summary {color:#285789}
+.dd-cap button {background:#f9fbff;padding:6px 10px}
+#dd-status {font-size:11.5px;border-left:1px solid #bdcce0;margin-left:10px;padding-left:10px;color:#526883}
+#dd-canvas {display:grid;place-items:center;overflow:auto;min-height:290px;flex:auto;padding:16px;
+  background-image:radial-gradient(#cbd8e6 0.8px, transparent 0.8px);background-size:13px 13px}
+#dd-place {color:#667990}
+#dd-visual {cursor:zoom-in;display:block;aspect-ratio:420/297;object-fit:contain;background:white;box-shadow:0 3px 14px #172f4b1a;
+  width:min(100%,max(410px,calc((95dvh - 401px)*1.414)))}
+#dd-caption {padding:5px 20px 12px;font:11px/1.4 Consolas,monospace;color:#5a6c83;overflow-wrap:anywhere}
+.dd-summary {background:#f9fbfe;border-top:1px solid var(--line);padding:12px 20px;display:grid;gap:6px;font-size:12px;line-height:1.5}
+#dd-last {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#234569;min-width:0}
+.dd-summary {grid-template-columns:minmax(0,1fr)}
+#dd-info span {overflow-wrap:anywhere}
+#dd-source {color:var(--muted);overflow-wrap:anywhere}
+#dd-info {display:flex;flex-wrap:wrap;gap:4px 16px;color:var(--green);font-size:11.5px}
+#dd-info span:before {content:'✓';margin-right:5px}
+.dd-foot {grid-column:1/-1;border-top:1px solid var(--line);padding:14px 20px;background:#fff}
+.dd-buttons {flex-shrink:0;flex-wrap:wrap}
+.dd-buttons button {padding:10px 15px;font-weight:600}
+#dd-message {color:var(--blue);line-height:1.5;overflow-wrap:anywhere}
+#dd-message.dd-bad {color:#ac351d}
+#drawing-studio.dd-inspect #dd-form,#drawing-studio.dd-inspect .dd-summary {display:none}
+.dd-inspect .dd-board {grid-column:1/-1}
+.dd-inspect #dd-canvas {display:block;max-height:calc(95dvh - 280px)}
+.dd-inspect #dd-visual {width:max(1600px,155%);max-width:none;cursor:zoom-out}
+.dd-origin {background:#ecf4ff;padding:8px 12px;color:#234e86;flex-wrap:wrap;margin:10px 0;border-radius:8px}
+#dd-details {width:100%;overflow-wrap:anywhere}
+@media (max-width:880px) {
+  #drawing-studio {width:98vw;max-height:97dvh}
+  #dd-work {grid-template-columns:minmax(0,1fr)}
+  #dd-form {max-height:none;border-right:0}
+  #dd-controls {padding:14px;gap:10px}
+  #dd-canvas {min-height:200px;padding:10px}
+  .dd-head {padding:9px;gap:6px;flex-wrap:wrap}
+  .dd-head h2 {margin:0}
+  .dd-cap {padding:10px;gap:7px}
+  .dd-switch button {padding:7px}
+  .dd-foot {flex-direction:column;align-items:stretch;padding:12px;gap:6px}
+  .dd-buttons {justify-content:flex-end;gap:6px}
+  .dd-buttons button {padding:9px}
+  #dd-message {font-size:12px}
+  .dd-summary {padding:12px}
+  .dd-inspect #dd-canvas {max-height:60dvh}
+}
+@media (max-width:380px) {
+  .dd-head h2 {display:none}
+  .dd-pair {grid-template-columns:minmax(0,1fr)}
+}

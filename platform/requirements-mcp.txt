@@ -1,0 +1,2 @@
+# Optional stdio bridge. Install in its own environment, independent of the V0.2 server.
+mcp==2.3.0
