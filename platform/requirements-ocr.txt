@@ -1,0 +1,7 @@
+# Optional standalone OCR process. Install from platform/ using scripts/prepare_ocr.py.
+# The RapidOCR wheel includes the Chinese and Latin ONNX weights.
+rapidocr-onnxruntime==1.4.4
+onnxruntime==1.23.2
+opencv-python==4.11.0.86
+numpy==1.26.4
+Pillow==12.1.1

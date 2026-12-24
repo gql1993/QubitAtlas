@@ -5,6 +5,8 @@ alembic==1.19.1
 psycopg[binary]==3.3.3
 python-multipart==0.0.22
 ldap3==2.9.1
+numpy>=1.26
+scipy>=1.15
 scqubits==4.3.1
 qutip==5.2.3
 reportlab==4.4.4

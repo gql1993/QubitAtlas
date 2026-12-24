@@ -17,11 +17,12 @@ from pathlib import Path
 from typing import Any, Literal
 from uuid import uuid4
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, or_, select, text, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.compute import run_rabi, run_transmon
@@ -45,15 +46,29 @@ from .cad import (
     get_cad_adapter,
 )
 from .db import create_engine_for_url, create_schema, make_session_factory
+from .device_api import Archive, Contributor, router as device_router
+from . import retirement, study_jobs
+from .cad_trials import register_cad_trials
+from .device_concept import referenced_pages
 from .drc import check_gds
+from .drawing_sheets import drawing_sheets
+from .drawing_guide import router as guide_router
+from .drawing_drafts import register_drafts, SOURCE as CAD_DRAFT_SOURCE, EDIT_SOURCE as CAD_EDIT_SOURCE
+from .draft_klayout import router as draft_klayout_router
+from .material_api import router as material_router
+from .object_dossier import router as dossier_router
 from .impact import calculate_impact, load_impact_items
 from .inspect import inspect_file, inspect_gds_port_shapes
+from .measurement_import import demo_label, demo_measurement
 from .preview import (
+    dwg_evidence,
+    pdf_page_count,
     preview_placeholder_svg,
     render_dxf_svg,
     render_pdf_png,
 )
-from .seed import ensure_reference
+from .rabi_api import router as rabi_router
+from .seed import DEFAULT_FIXTURE, DUMMY_SHA, ensure_reference, load_fixture
 
 
 ChangeType = Literal[
@@ -580,6 +595,19 @@ def create_v2_app(
     app.state.engine = engine
     app.state.sessions = sessions
     app.state.storage = storage
+    # Identity and immutable input digest together distinguish the bundled
+    # fixture from a project record whose display name happens to be similar.
+    fixture = load_fixture() if DEFAULT_FIXTURE.is_file() else {}
+    demo_runs = {(x["id"], x["input_sha256"]) for x in fixture.get("simulation_runs", [])}
+    demo_deliveries = {(x["id"], x["current_revision_id"]) for x in fixture.get("design_deliveries", [])}
+    app.include_router(rabi_router)
+    app.include_router(device_router)
+    app.include_router(material_router)
+    app.include_router(dossier_router)
+    app.include_router(guide_router)
+    register_cad_trials(app)
+    register_drafts(app)
+    app.include_router(draft_klayout_router)
 
     static_dir = Path(__file__).resolve().parents[2] / "static" / "v2"
     if static_dir.is_dir():
@@ -652,6 +680,35 @@ def create_v2_app(
             return False
         return path.is_file()
 
+    def _measurement_evidence(run: m.MeasurementRun) -> str:
+        if run.raw_artifact_sha == DUMMY_SHA:
+            return "placeholder"
+        try:
+            raw = storage.path_for(run.raw_artifact_sha)
+        except ValueError:
+            return "missing"
+        if not raw.is_file():
+            return "missing"
+        if demo_measurement(run, raw):
+            return "synthetic"
+        return "uploaded"
+
+    def _simulation_evidence(run: m.SimulationRun) -> str:
+        if (run.id, run.input_sha256) in demo_runs:
+            return "placeholder"
+        return "calculation"
+
+    def _drawing_evidence(revision: m.DrawingRevision | None) -> str:
+        if revision is None:
+            return "missing"
+        if revision.artifact_sha == DUMMY_SHA:
+            return "placeholder"
+        if revision.source_revision in (CAD_DRAFT_SOURCE, CAD_EDIT_SOURCE):
+            return "generated"
+        if demo_label(revision.filename + " " + (revision.notes or "")):
+            return "synthetic"
+        return "uploaded"
+
     def _audit(
         session: Session,
         action: str,
@@ -690,6 +747,7 @@ def create_v2_app(
     def _revision_payload(revision: m.DrawingRevision) -> dict[str, Any]:
         return {
             "id": revision.id,
+            "evidence_kind": _drawing_evidence(revision),
             "drawing_id": revision.drawing_id,
             "parent_revision_id": revision.parent_revision_id,
             "change_id": revision.change_id,
@@ -1246,6 +1304,7 @@ def create_v2_app(
         ).all()
         return {
             "id": run.id,
+            "evidence_kind": _simulation_evidence(run),
             "job_id": run.job_id,
             "project_id": run.project_id,
             "object_id": run.object_id,
@@ -1358,6 +1417,7 @@ def create_v2_app(
     ) -> dict[str, Any]:
         payload = {
             "id": measurement.id,
+            "evidence_kind": _measurement_evidence(measurement),
             "sample_id": measurement.sample_id,
             "object_id": measurement.object_id,
             "kind": measurement.kind,
@@ -1481,8 +1541,19 @@ def create_v2_app(
                 mapping.flux_offset_phi0,
             )
         mapping_required = [key for key, value in matches.items() if value is not True]
+        evidence = _measurement_evidence(measurement)
+        blocked = None
+        if evidence == "missing":
+            blocked = "缺少测次原件，不能进行实测对照。"
+        elif evidence != "uploaded":
+            blocked = "演示或占位测次不参与实测对照。"
+        elif not _saved_digest_matches(measurement.raw_artifact_sha):
+            blocked = "测次原件与登记摘要不符，不能进行实测对照。"
+        elif run and _simulation_evidence(run) == "placeholder":
+            blocked = "关联的是占位仿真，请重新计算并绑定可查的运行。"
         comparison_allowed = bool(
             run
+            and not blocked
             and run.status == "completed"
             and run.object_id == measurement.object_id
             and all(value is True for value in matches.values())
@@ -1519,8 +1590,9 @@ def create_v2_app(
                 "reference_plane": measurement.reference_plane,
             },
             "simulation_conditions": simulation_conditions,
-            "prediction": prediction,
-            "note": (
+            "evidence_kind": evidence,
+            "prediction": {} if blocked else prediction,
+            "note": blocked or (
                 "条件一致，可在同一条件下对照"
                 if comparison_allowed
                 else "条件不一致或缺失，需先完成条件映射"
@@ -2177,7 +2249,8 @@ def create_v2_app(
 
     @app.get("/v1/health")
     def health():
-        return {"status": "ok", "version": "1.0.0"}
+        return {"status": "ok", "version": "1.0.0",
+                "preview_copy": os.getenv("QUBITATLAS_PREVIEW_COPY") == "1"}
 
     @app.get("/v1/ready")
     def ready(response: Response):
@@ -2306,6 +2379,8 @@ def create_v2_app(
         project_id: str,
         parent_id: str | None = None,
         level: int | None = None,
+        limit: int | None = Query(default=None, ge=1, le=500),
+        offset: int = Query(default=0, ge=0),
         session: Session = Depends(_db),
     ):
         statement = select(m.Object).where(m.Object.project_id == project_id)
@@ -2314,7 +2389,7 @@ def create_v2_app(
         if level is not None:
             statement = statement.where(m.Object.level == level)
         objects = session.scalars(
-            statement.order_by(m.Object.level, m.Object.id)
+            statement.order_by(m.Object.level, m.Object.id).offset(offset).limit(limit)
         ).all()
         return {
             "items": [
@@ -2332,11 +2407,40 @@ def create_v2_app(
             ]
         }
 
+    @app.get("/v1/drawing-sheets", dependencies=[Depends(get_actor)])
+    def sheet_index(project_id: str, session: Session = Depends(_db)):
+        index = drawing_sheets(session, storage, project_id)
+        index["concept_pages"] = referenced_pages(storage, index)
+        return index
+
+    preview_dir = storage.root.parent / "previews"
+
+    def _dwg(revision: m.DrawingRevision) -> dict:
+        if not revision.filename.lower().endswith(".dwg"):
+            return {}
+        try:
+            source = storage.path_for(revision.artifact_sha)
+        except ValueError:
+            return {}
+        return dwg_evidence(source, preview_dir, revision.artifact_sha) or {}
+
+    def _pages(revision: m.DrawingRevision) -> int | None:
+        if not revision.filename.lower().endswith(".pdf"):
+            return None
+        try:
+            path = storage.path_for(revision.artifact_sha)
+        except ValueError:
+            return None
+        return pdf_page_count(path) if path.is_file() else None
+
     @app.get("/v1/drawings")
     def list_drawings(
+        request: Request,
         project_id: str,
         kind: str | None = None,
         status: str | None = None,
+        limit: int | None = Query(default=None, ge=1, le=500),
+        offset: int = Query(default=0, ge=0),
         session: Session = Depends(_db),
     ):
         statement = select(m.Drawing).where(m.Drawing.project_id == project_id)
@@ -2344,20 +2448,31 @@ def create_v2_app(
             statement = statement.where(m.Drawing.kind == kind)
         if status is not None:
             statement = statement.where(m.Drawing.status == status)
-        drawings = session.scalars(statement.order_by(m.Drawing.number)).all()
+        drawings = session.scalars(statement.order_by(m.Drawing.number).offset(offset).limit(limit)).all()
+        # Fetch in bounded batches. Keep each drawing's current/candidate/latest precedence.
+        revisions = {}
+        sources = {}
+        for start in range(0, len(drawings), 400):
+            group = drawings[start:start+400]
+            wanted = {d.id: d.current_revision_id or d.candidate_revision_id for d in group}
+            active = {d.id: (d.current_revision_id, d.candidate_revision_id) for d in group}
+            latest = select(m.DrawingRevision.drawing_id, func.max(m.DrawingRevision.revision_no).label("n")).where(
+                m.DrawingRevision.drawing_id.in_(list(wanted))).group_by(m.DrawingRevision.drawing_id).subquery()
+            query = select(m.DrawingRevision).join(latest, latest.c.drawing_id == m.DrawingRevision.drawing_id).where(
+                or_(m.DrawingRevision.id.in_([v for pair in active.values() for v in pair if v]),
+                    m.DrawingRevision.revision_no == latest.c.n))
+            for rev in session.scalars(query):
+                if (rev.id in active[rev.drawing_id] and rev.status in ("candidate", "verified")
+                        and Path(rev.filename or "").suffix.lower() in {".dxf", ".dwg", ".pdf", ".jpg", ".jpeg", ".png"}
+                        and _artifact_available(request, rev.artifact_sha)):
+                    sources.setdefault(rev.drawing_id, []).append(dict(
+                        revision_id=rev.id, filename=rev.filename, status=rev.status,
+                        dwg_preview=bool(_dwg(rev).get("dwg_preview"))))
+                if rev.drawing_id not in revisions or rev.id == wanted[rev.drawing_id]:
+                    revisions[rev.drawing_id] = rev
         items = []
         for item in drawings:
-            revision = None
-            revision_id = item.current_revision_id or item.candidate_revision_id
-            if revision_id:
-                revision = session.get(m.DrawingRevision, revision_id)
-            if revision is None:
-                revision = session.scalar(
-                    select(m.DrawingRevision)
-                    .where(m.DrawingRevision.drawing_id == item.id)
-                    .order_by(m.DrawingRevision.revision_no.desc())
-                    .limit(1)
-                )
+            revision = revisions.get(item.id)
             items.append(
                 {
                     "id": item.id,
@@ -2369,8 +2484,12 @@ def create_v2_app(
                     "current_revision_id": item.current_revision_id,
                     "candidate_revision_id": item.candidate_revision_id,
                     "preview_revision_id": revision.id if revision else None,
+                    "evidence_kind": _drawing_evidence(revision),
                     "preview_filename": revision.filename if revision else None,
                     "preview_status": revision.status if revision else None,
+                    "edit_sources": sources.get(item.id, []),
+                    "artifact_available": bool(revision and _artifact_available(request, revision.artifact_sha)),
+                    "dwg_preview": bool(revision and _dwg(revision).get("dwg_preview")),
                 }
             )
         return {"items": items}
@@ -2400,7 +2519,7 @@ def create_v2_app(
                 status_code=404, detail="drawing artifact file missing"
             )
         try:
-            inspection = inspect_file(path.read_bytes(), revision.filename)
+            inspection = _dwg(revision) or inspect_file(path.read_bytes(), revision.filename)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         return {
@@ -2417,6 +2536,7 @@ def create_v2_app(
     def preview_drawing_revision(
         drawing_id: str,
         revision_id: str,
+        page: int = 1,
         session: Session = Depends(_db),
         request: Request = None,
     ):
@@ -2436,10 +2556,14 @@ def create_v2_app(
                 status_code=404, detail="drawing artifact file missing"
             )
         suffix = Path(revision.filename or "").suffix.lower()
-        if suffix == ".dxf":
-            preview_dir = (
-                Path(request.app.state.storage.root.parent) / "previews"
+        if page < 1 or (page != 1 and suffix != ".pdf"):
+            raise HTTPException(status_code=422, detail="该图纸不支持指定页码")
+        if suffix == ".dwg" and _dwg(revision).get("dwg_preview"):
+            return FileResponse(
+                preview_dir / f"{revision.artifact_sha}.dwg.png", media_type="image/png",
+                headers={"Cache-Control": "private, max-age=3600"},
             )
+        if suffix == ".dxf":
             preview_dir.mkdir(parents=True, exist_ok=True)
             cached = preview_dir / f"{revision.artifact_sha}.svg"
             if not cached.is_file():
@@ -2449,9 +2573,9 @@ def create_v2_app(
                     return Response(
                         preview_placeholder_svg(f"DXF 预览失败：{exc}"),
                         media_type="image/svg+xml",
-                        headers={"Cache-Control": "no-store"},
+                        headers={"Cache-Control": "no-store", "X-QA-Placeholder": "1"},
                     )
-                temporary = cached.with_suffix(".part")
+                temporary = cached.with_suffix(f".{uuid4().hex}.part")
                 temporary.write_bytes(svg)
                 os.replace(temporary, cached)
             return Response(
@@ -2460,19 +2584,16 @@ def create_v2_app(
                 headers={"Cache-Control": "private, max-age=3600"},
             )
         if suffix == ".pdf":
-            preview_dir = (
-                Path(request.app.state.storage.root.parent) / "previews"
-            )
             preview_dir.mkdir(parents=True, exist_ok=True)
-            cached = preview_dir / f"{revision.artifact_sha}.png"
+            cached = preview_dir / f"{revision.artifact_sha}.p{page}.png"
             if not cached.is_file():
                 try:
-                    png = render_pdf_png(path.read_bytes())
+                    png = render_pdf_png(path.read_bytes(), page_number=page)
                 except ValueError as exc:
                     raise HTTPException(
                         status_code=422, detail=str(exc)
                     ) from exc
-                temporary = cached.with_suffix(".part")
+                temporary = cached.with_suffix(f".{uuid4().hex}.part")
                 temporary.write_bytes(png)
                 os.replace(temporary, cached)
             return Response(
@@ -2537,6 +2658,8 @@ def create_v2_app(
                     "filename": revision.filename,
                     "status": revision.status,
                     "change_id": revision.change_id,
+                    "page_count": _pages(revision),
+                    "dwg_preview": bool(_dwg(revision).get("dwg_preview")),
                     "artifact_available": _artifact_available(
                         request, revision.artifact_sha
                     ),
@@ -2557,10 +2680,14 @@ def create_v2_app(
 
     @app.post("/v1/drawings", status_code=201)
     def create_drawing(payload: DrawingCreate, session: Session = Depends(_db)):
+        if payload.tool_route == "qubitatlas_cad":
+            raise HTTPException(422, "请从辅助绘图预览保存候选图纸")
         if session.get(m.Project, payload.project_id) is None:
             raise HTTPException(status_code=422, detail="unknown project_id")
-        if session.get(m.Object, payload.object_id) is None:
+        obj = session.get(m.Object, payload.object_id)
+        if obj is None or obj.project_id != payload.project_id:
             raise HTTPException(status_code=422, detail="unknown object_id")
+        retirement.usable(obj)
         title = payload.title.strip()
         if not title:
             raise HTTPException(status_code=422, detail="title is required")
@@ -2610,6 +2737,8 @@ def create_v2_app(
         if _active_drawing_change(session, drawing_id) is not None:
             raise HTTPException(status_code=409, detail="drawing already has an active change")
         source_revision = source_revision.strip()
+        if source_revision in (CAD_DRAFT_SOURCE, CAD_EDIT_SOURCE):
+            raise HTTPException(422, "此来源标识专用于辅助绘图")
         if not source_revision:
             raise HTTPException(status_code=422, detail="source_revision is required")
 
@@ -2692,6 +2821,8 @@ def create_v2_app(
         if drawing.candidate_revision_id:
             raise HTTPException(status_code=409, detail="drawing already has a candidate")
         source_revision = source_revision.strip()
+        if source_revision in (CAD_DRAFT_SOURCE, CAD_EDIT_SOURCE):
+            raise HTTPException(422, "此来源标识专用于辅助绘图")
         if not source_revision:
             raise HTTPException(status_code=422, detail="source_revision is required")
 
@@ -3026,6 +3157,7 @@ def create_v2_app(
         configuration = session.get(m.Configuration, payload.configuration_id)
         if configuration is None or configuration.project_id != payload.project_id:
             raise HTTPException(status_code=422, detail="unknown configuration_id")
+        retirement.editable(configuration)
         definition_id = None
         if payload.definition_id:
             definition = session.get(m.ObjectDefinition, payload.definition_id)
@@ -3041,6 +3173,7 @@ def create_v2_app(
                 raise HTTPException(status_code=422, detail="unknown parent_id")
             if parent.project_id != payload.project_id:
                 raise HTTPException(status_code=422, detail="parent belongs to another project")
+            retirement.usable(parent)
             if parent.level >= 5:
                 raise HTTPException(status_code=422, detail="parent is already at element level")
             level = parent.level + 1
@@ -3181,6 +3314,7 @@ def create_v2_app(
         obj = session.get(m.Object, object_id)
         if obj is None:
             raise HTTPException(status_code=404, detail="object not found")
+        retirement.usable(obj)
         candidate = session.scalar(
             select(m.ObjectRevision.id).where(
                 m.ObjectRevision.object_id == object_id,
@@ -3221,6 +3355,7 @@ def create_v2_app(
         obj = session.get(m.Object, revision.object_id)
         if obj is None:
             raise HTTPException(status_code=404, detail="object not found")
+        retirement.usable(obj)
         reviewer = _reviewer(session, payload.reviewer, actor)
         review = m.ReviewRecord(
             id="RVW-" + uuid4().hex[:12],
@@ -3261,8 +3396,10 @@ def create_v2_app(
 
     @app.post("/v1/ports", status_code=201)
     def create_port(payload: PortCreate, session: Session = Depends(_db)):
-        if session.get(m.Object, payload.object_id) is None:
+        obj = session.get(m.Object, payload.object_id)
+        if obj is None:
             raise HTTPException(status_code=422, detail="unknown object_id")
+        retirement.usable(obj)
         _validate_port_bounds(payload)
         port_id = payload.id or "PORT-" + uuid4().hex[:12]
         if session.get(m.Port, port_id) is not None:
@@ -3710,8 +3847,10 @@ def create_v2_app(
     def create_model_contract(
         payload: ModelContractCreate, session: Session = Depends(_db)
     ):
-        if session.get(m.Object, payload.owner_object_id) is None:
+        owner = session.get(m.Object, payload.owner_object_id)
+        if owner is None:
             raise HTTPException(status_code=422, detail="unknown owner_object_id")
+        retirement.usable(owner)
         contract_id = payload.id or "MC-" + uuid4().hex[:12]
         if session.get(m.ModelContract, contract_id) is not None:
             raise HTTPException(status_code=409, detail="contract ID already exists")
@@ -3861,6 +4000,7 @@ def create_v2_app(
             ).all()
         } if owner_ids else {}
         items = []
+        flagged = retirement.flagged_revisions(session)
         for contract in contracts:
             current = (
                 session.get(m.ModelContractRevision, contract.current_revision_id)
@@ -3872,6 +4012,8 @@ def create_v2_app(
                 {
                     **_contract_payload(contract, current),
                     "owner_object_name": owner.name if owner else None,
+                    "requires_review": bool((owner and owner.lifecycle_status == "deprecated")
+                                            or contract.current_revision_id in flagged),
                 }
             )
         return {"items": items}
@@ -4273,8 +4415,10 @@ def create_v2_app(
     ):
         if session.get(m.Project, payload.project_id) is None:
             raise HTTPException(status_code=422, detail="unknown project_id")
-        if session.get(m.Object, payload.object_id) is None:
+        obj = session.get(m.Object, payload.object_id)
+        if obj is None:
             raise HTTPException(status_code=422, detail="unknown object_id")
+        retirement.usable(obj)
         if payload.tool_id and session.get(m.ToolManifest, payload.tool_id) is None:
             raise HTTPException(status_code=422, detail="unknown tool_id")
         name = payload.name.strip()
@@ -4318,6 +4462,7 @@ def create_v2_app(
             "items": [
                 {
                     "id": item.id,
+                    "evidence_kind": "placeholder" if (item.id, item.current_revision_id) in demo_deliveries else "project",
                     "object_id": item.object_id,
                     "name": item.name,
                     "status": item.status,
@@ -4879,6 +5024,35 @@ def create_v2_app(
             raise HTTPException(status_code=404, detail="tool not found")
         return _tool_payload(tool)
 
+    @app.post("/v1/tools/study-presets")
+    def register_study_presets(
+        session: Session = Depends(_db), actor: Actor = Depends(require_roles("admin")),
+    ):
+        study_jobs.check_actor(session, actor, {"admin"})
+        return {"items": [_tool_payload(tool) for tool in study_jobs.register_profiles(session, actor.principal_id)]}
+
+    @app.post("/v1/device/study-jobs", status_code=202)
+    def enqueue_study(
+        payload: Archive, actor: Contributor, response: Response, session: Session = Depends(_db)
+    ):
+        try:
+            job, created = study_jobs.enqueue(session, storage, payload, actor)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        if not created:
+            response.status_code = 200
+        response.headers["Cache-Control"] = "no-store"
+        return _job_payload(job)
+
+    @app.post("/v1/jobs/{job_id}/execute-study")
+    def execute_study(
+        job_id: str, session: Session = Depends(_db),
+        actor: Actor = Depends(require_roles("admin", "sim_engineer")),
+    ):
+        job = _job_or_404(session, job_id)
+        study_jobs.check_actor(session, actor, study_jobs.WORKERS)
+        return _job_payload(study_jobs.execute(session, storage, job, actor.principal_id))
+
     @app.post("/v1/jobs", status_code=201)
     def create_job(
         payload: JobCreate,
@@ -4903,6 +5077,8 @@ def create_v2_app(
         key = payload.idempotency_key.strip()
         if not key:
             raise HTTPException(status_code=422, detail="idempotency_key is required")
+        if key.startswith("study:"):
+            raise HTTPException(422, "该幂等键前缀保留给研究归档")
         existing = session.scalar(
             select(m.Job).where(m.Job.idempotency_key == key)
         )
@@ -4934,11 +5110,22 @@ def create_v2_app(
 
     @app.get("/v1/jobs")
     def list_jobs(
+        request: Request,
         project_id: str | None = None,
         status: str | None = None,
         session: Session = Depends(_db),
     ):
         statement = select(m.Job)
+        try:
+            reader = get_actor(request)
+            study_jobs.check_actor(session, reader)
+        except HTTPException as exc:
+            if exc.status_code not in (401, 403):
+                raise
+            statement = statement.where(m.Job.type != study_jobs.TYPE)
+        else:
+            if not (reader.roles & (study_jobs.WORKERS | {"reviewer"})):
+                statement = statement.where(or_(m.Job.type != study_jobs.TYPE, m.Job.requested_by == reader.principal_id))
         if project_id is not None:
             statement = statement.where(m.Job.project_id == project_id)
         if status is not None:
@@ -4947,12 +5134,14 @@ def create_v2_app(
         return {"items": [_job_payload(job) for job in jobs]}
 
     @app.get("/v1/jobs/{job_id}")
-    def get_job(job_id: str, session: Session = Depends(_db)):
-        return _job_payload(_job_or_404(session, job_id))
+    def get_job(job_id: str, request: Request, session: Session = Depends(_db)):
+        job = _job_or_404(session, job_id)
+        study_jobs.guard(session, request, job, "read")
+        return _job_payload(job)
 
     @app.get("/v1/jobs/{job_id}/events")
-    def list_job_events(job_id: str, session: Session = Depends(_db)):
-        _job_or_404(session, job_id)
+    def list_job_events(job_id: str, request: Request, session: Session = Depends(_db)):
+        study_jobs.guard(session, request, _job_or_404(session, job_id), "read")
         events = session.scalars(
             select(m.AuditEvent)
             .where(
@@ -4979,22 +5168,22 @@ def create_v2_app(
         }
 
     @app.post("/v1/jobs/{job_id}/claim")
-    def claim_job(job_id: str, session: Session = Depends(_db)):
+    def claim_job(job_id: str, request: Request, session: Session = Depends(_db)):
         job = _job_or_404(session, job_id)
-        if job.status != "queued":
-            raise HTTPException(status_code=409, detail="only a queued job can be claimed")
+        actor_id = study_jobs.guard(session, request, job, "execute")
         now = datetime.now(timezone.utc)
-        job.status = "running"
-        job.started_at = now
-        job.heartbeat_at = now
-        _audit(session, "claim_job", "job", job.id)
+        if not session.execute(update(m.Job).where(m.Job.id == job.id, m.Job.status == "queued")
+                               .values(status="running", started_at=now, heartbeat_at=now)).rowcount:
+            raise HTTPException(status_code=409, detail="only a queued job can be claimed")
+        _audit(session, "claim_job", "job", job.id, actor_id=actor_id or "USR-SYSTEM")
         session.commit()
         session.refresh(job)
         return _job_payload(job)
 
     @app.post("/v1/jobs/{job_id}/heartbeat")
-    def heartbeat_job(job_id: str, session: Session = Depends(_db)):
+    def heartbeat_job(job_id: str, request: Request, session: Session = Depends(_db)):
         job = _job_or_404(session, job_id)
+        study_jobs.guard(session, request, job, "execute")
         if job.status != "running":
             raise HTTPException(status_code=409, detail="only a running job has a heartbeat")
         job.heartbeat_at = datetime.now(timezone.utc)
@@ -5008,6 +5197,8 @@ def create_v2_app(
         session: Session = Depends(_db),
     ):
         job = _job_or_404(session, job_id)
+        if job.type == study_jobs.TYPE:
+            raise HTTPException(409, "研究作业必须通过服务端重算归档")
         if job.status != "running":
             raise HTTPException(status_code=409, detail="only a running job can complete")
         if payload.log_artifact_sha:
@@ -5031,6 +5222,8 @@ def create_v2_app(
         session: Session = Depends(_db),
     ):
         job = _job_or_404(session, job_id)
+        if job.type == study_jobs.TYPE:
+            raise HTTPException(409, "研究作业只接受执行器失败或超时恢复")
         if job.status != "running":
             raise HTTPException(status_code=409, detail="only a running job can fail")
         job.status = "failed"
@@ -5049,6 +5242,8 @@ def create_v2_app(
         session: Session = Depends(_db),
     ):
         job = _job_or_404(session, job_id)
+        if job.type == study_jobs.TYPE:
+            raise HTTPException(409, "研究作业由执行器判断阻塞条件")
         if job.status not in {"queued", "running"}:
             raise HTTPException(status_code=409, detail="job cannot be blocked")
         job.status = "blocked"
@@ -5060,13 +5255,14 @@ def create_v2_app(
         return _job_payload(job)
 
     @app.post("/v1/jobs/{job_id}/cancel")
-    def cancel_job(job_id: str, session: Session = Depends(_db)):
+    def cancel_job(job_id: str, request: Request, session: Session = Depends(_db)):
         job = _job_or_404(session, job_id)
-        if job.status not in {"queued", "running", "blocked"}:
+        actor_id = study_jobs.guard(session, request, job, "cancel")
+        if not session.execute(update(m.Job).where(
+            m.Job.id == job.id, m.Job.status.in_(("queued", "running", "blocked"))
+        ).values(status="cancelled", finished_at=datetime.now(timezone.utc))).rowcount:
             raise HTTPException(status_code=409, detail="job cannot be cancelled")
-        job.status = "cancelled"
-        job.finished_at = datetime.now(timezone.utc)
-        _audit(session, "cancel_job", "job", job.id)
+        _audit(session, "cancel_job", "job", job.id, actor_id=actor_id or "USR-SYSTEM")
         session.commit()
         session.refresh(job)
         return _job_payload(job)
@@ -5079,8 +5275,10 @@ def create_v2_app(
     ):
         if session.get(m.Project, payload.project_id) is None:
             raise HTTPException(status_code=422, detail="unknown project_id")
-        if session.get(m.Object, payload.object_id) is None:
+        obj = session.get(m.Object, payload.object_id)
+        if obj is None:
             raise HTTPException(status_code=422, detail="unknown object_id")
+        retirement.usable(obj)
         if payload.contract_revision_id:
             contract_revision = session.get(
                 m.ModelContractRevision, payload.contract_revision_id
@@ -5109,6 +5307,8 @@ def create_v2_app(
                 ).encode("utf-8")
             ).hexdigest()
             key = (payload.idempotency_key or "").strip() or f"sim:{digest}"
+            if key.startswith("study:"):
+                raise HTTPException(422, "保留的归档作业键")
             existing = session.scalar(
                 select(m.Job).where(m.Job.idempotency_key == key)
             )
@@ -5173,6 +5373,7 @@ def create_v2_app(
             "items": [
                 {
                     "id": run.id,
+                    "evidence_kind": _simulation_evidence(run),
                     "object_id": run.object_id,
                     "kind": run.kind,
                     "solver": run.solver,
@@ -5578,9 +5779,14 @@ def create_v2_app(
     def list_measurement_runs(
         sample_id: str | None = None,
         object_id: str | None = None,
+        project_id: str | None = None,
         session: Session = Depends(_db),
     ):
         statement = select(m.MeasurementRun)
+        if project_id is not None:
+            statement = statement.join(m.Sample, m.MeasurementRun.sample_id == m.Sample.id).where(
+                m.Sample.project_id == project_id
+            )
         if sample_id is not None:
             statement = statement.where(m.MeasurementRun.sample_id == sample_id)
         if object_id is not None:
@@ -5935,6 +6141,48 @@ def create_v2_app(
             flux_tolerance_phi0,
         )
 
+    def _saved_digest_matches(sha: str | None) -> bool:
+        if not sha:
+            return False
+        try:
+            with storage.path_for(sha).open("rb") as source:
+                return hashlib.file_digest(source, "sha256").hexdigest() == sha
+        except (OSError, ValueError):
+            return False
+
+    def _run_evidence_summary(session: Session, project_id: str | None) -> dict[str, Any]:
+        # Publication coverage uses signed manifests only. Ordinary runs stay separate.
+        from . import study_release
+        published = study_release.history(session, storage, published=True) if project_id in (
+            None, study_release.PROJECT) else []
+        covered = sum(not i["problem"] for i in published)
+        runs = select(m.SimulationRun).where(m.SimulationRun.status == "completed")
+        if project_id is not None:
+            runs = runs.where(m.SimulationRun.project_id == project_id)
+        snapshots = set(session.execute(
+            select(m.RunInputSnapshot.run_id, m.RunInputSnapshot.sha256)
+            .where(m.RunInputSnapshot.run_id.in_(runs.with_only_columns(m.SimulationRun.id)))
+        ).tuples())
+        issues, total, excluded = [], 0, 0
+        for run in session.scalars(runs.order_by(m.SimulationRun.id)):
+            if _simulation_evidence(run) == "placeholder":
+                excluded += 1
+                continue
+            total += 1
+            missing = []
+            if (run.id, run.input_sha256) not in snapshots:
+                missing.append("input_snapshot")
+            if not run.solver or not run.solver_version:
+                missing.append("solver_version")
+            if not run.result:
+                missing.append("result")
+            if missing:
+                issues.append({"run_id": run.id, "missing": missing})
+        return {"status": "observed" if published else "runs_only", "total": total, "excluded": excluded,
+                "missing": len(issues), "issues": issues, "publication_total": len(published),
+                "publication_covered": covered, "publication_coverage": covered/len(published) if published else None,
+                "publication_issues": [{"id": i["id"],"reason": i["problem"]} for i in published if i["problem"]]}
+
     @app.get("/v1/provenance/coverage")
     def provenance_coverage(
         project_id: str | None = None,
@@ -5951,10 +6199,36 @@ def create_v2_app(
         releases = session.scalars(
             statement.order_by(m.DrawingRelease.id)
         ).all()
-        items = []
+        items, excluded = [], []
         missing_count = 0
         for release in releases:
+            revision = session.get(m.DrawingRevision, release.source_revision_id)
+            kind = _drawing_evidence(revision)
+            if release.pdf_artifact_sha == DUMMY_SHA:
+                kind = "placeholder"
+            elif demo_label(release.pdf_filename or ""):
+                kind = "synthetic"
+            if kind in ("placeholder", "synthetic"):
+                excluded.append({"release_id": release.id, "evidence_kind": kind})
+                continue
             missing = _release_provenance_missing(session, release)
+            if not release.approved_by or not release.approved_at:
+                missing.append("approval")
+            if not revision or revision.drawing_id != release.drawing_id or not _saved_digest_matches(revision.artifact_sha):
+                missing.append("source_file")
+            if not _saved_digest_matches(release.pdf_artifact_sha):
+                missing.append("pdf_file")
+            baseline = session.get(m.InputBaseline, release.input_baseline_id)
+            drawing = session.get(m.Drawing, release.drawing_id)
+            if not baseline or not drawing or drawing.project_id != baseline.project_id or not session.scalar(
+                select(m.BaselineItem.id).where(
+                    m.BaselineItem.baseline_id == release.input_baseline_id,
+                    m.BaselineItem.entity_type == "drawing",
+                    m.BaselineItem.entity_id == release.drawing_id,
+                    m.BaselineItem.revision_id == release.source_revision_id,
+                )
+            ):
+                missing.append("baseline_source")
             complete = not missing
             if not complete:
                 missing_count += 1
@@ -5962,6 +6236,7 @@ def create_v2_app(
                 {
                     "release_id": release.id,
                     "drawing_id": release.drawing_id,
+                    "evidence_kind": kind,
                     "complete": complete,
                     "missing": missing,
                 }
@@ -5973,8 +6248,12 @@ def create_v2_app(
             "total": total,
             "covered": covered,
             "missing": missing_count,
-            "coverage": (covered / total) if total else 1.0,
+            "scope": "published_drawing_releases",
+            "status": "observed" if total else "no_publications",
+            "coverage": (covered / total) if total else None,
             "items": items,
+            "excluded": excluded,
+            "simulation_runs": _run_evidence_summary(session, project_id),
         }
 
     @app.get("/v1/provenance/{entity_type}/{entity_id}")
@@ -6082,7 +6361,7 @@ def create_v2_app(
             id="JOB-" + uuid4().hex[:12],
             project_id=drawing.project_id,
             type="cad_pdf",
-            tool_id=release.tool_id,
+            tool_id=study_jobs.cad_route(session, drawing.project_id, release.tool_id),
             input_baseline_id=release.input_baseline_id,
             input_sha256=digest,
             parameters=parameters,
@@ -6172,10 +6451,11 @@ def create_v2_app(
                 stale = heartbeat < cutoff
             if not stale:
                 continue
-            job.status = "failed"
-            job.error_code = "WORKER_LOST"
-            job.error_message = "heartbeat timeout"
-            job.finished_at = now
+            if not session.execute(update(m.Job).where(
+                m.Job.id == job.id, m.Job.status == "running", m.Job.heartbeat_at == job.heartbeat_at
+            ).values(status="failed", error_code="WORKER_LOST", error_message="heartbeat timeout",
+                     finished_at=now)).rowcount:
+                continue
             _audit(
                 session,
                 "recover_stale_job",
@@ -6191,6 +6471,7 @@ def create_v2_app(
     @app.post("/v1/jobs/{job_id}/retry", status_code=201)
     def retry_job(
         job_id: str,
+        response: Response,
         session: Session = Depends(_db),
         actor: Actor = Depends(require_roles("admin", "reviewer")),
     ):
@@ -6200,6 +6481,13 @@ def create_v2_app(
                 status_code=409, detail="only a failed or blocked job can be retried"
             )
         key = (job.idempotency_key[:110] + ":retry:" + uuid4().hex[:8])[:128]
+        if job.type == study_jobs.TYPE:
+            study_jobs.check_actor(session, actor, {"reviewer", "admin"})
+            key = study_jobs.retry_key(job)
+            prior = session.scalar(select(m.Job).where(m.Job.idempotency_key == key, m.Job.type == job.type))
+            if prior:
+                response.status_code = 200
+                return _job_payload(prior)
         replacement = m.Job(
             id="JOB-" + uuid4().hex[:12],
             project_id=job.project_id,
@@ -6207,10 +6495,10 @@ def create_v2_app(
             tool_id=job.tool_id,
             input_baseline_id=job.input_baseline_id,
             input_sha256=job.input_sha256,
-            parameters=job.parameters,
+            parameters={**job.parameters, "phase": "pending"} if job.type == study_jobs.TYPE else job.parameters,
             idempotency_key=key,
             status="queued",
-            requested_by=actor.principal_id,
+            requested_by=job.requested_by if job.type == study_jobs.TYPE else actor.principal_id,
         )
         session.add(replacement)
         _audit(
@@ -6221,7 +6509,15 @@ def create_v2_app(
             f"retry of {job.id}",
             actor_id=actor.principal_id,
         )
-        session.commit()
+        try:
+            session.commit()
+        except IntegrityError:
+            session.rollback()
+            prior = session.scalar(select(m.Job).where(m.Job.idempotency_key == key, m.Job.type == study_jobs.TYPE))
+            if job.type != study_jobs.TYPE or not prior:
+                raise
+            response.status_code = 200
+            return _job_payload(prior)
         session.refresh(replacement)
         return _job_payload(replacement)
 
@@ -6242,10 +6538,11 @@ def create_v2_app(
             raise HTTPException(status_code=409, detail="only a running job can execute")
         adapter = get_cad_adapter()
         status = adapter.status()
-        if not status.available:
+        route_error = study_jobs.cad_profile_error(session, job)
+        if route_error or not status.available:
             job.status = "blocked"
             job.error_code = "CAD_ADAPTER_UNAVAILABLE"
-            job.error_message = status.reason or "CAD adapter unavailable"
+            job.error_message = route_error or status.reason or "CAD adapter unavailable"
             _audit(session, "block_cad_job", "job", job.id, job.error_message)
             session.commit()
             raise HTTPException(
@@ -6638,15 +6935,40 @@ def create_v2_app(
         ).all()
         return {"items": [_configuration_payload(item) for item in configurations]}
 
+    @app.get("/v1/objects/{object_id}/retirement-impact", dependencies=[Depends(get_actor)])
+    def retirement_impact(object_id: str, session: Session = Depends(_db)):
+        return retirement.impact(session, object_id)
+
+    @app.post("/v1/objects/{object_id}/retire", status_code=201)
+    def retire_object(object_id: str, payload: retirement.Replace, session: Session = Depends(_db),
+                      actor: Actor = Depends(require_roles("reviewer", "admin"))):
+        return retirement.retire(session, object_id, payload, actor)
+
+    @app.get("/v1/configurations/{configuration_id}/replacement", dependencies=[Depends(get_actor)])
+    def configuration_replacement(configuration_id: str, session: Session = Depends(_db)):
+        if session.get(m.Configuration, configuration_id) is None:
+            raise HTTPException(404, "configuration not found")
+        return {"items": retirement.history(session, configuration_id)}
+
     @app.post("/v1/bom-items", status_code=201)
     def create_bom_item(payload: BomItemCreate, session: Session = Depends(_db)):
-        configuration = session.get(m.Configuration, payload.configuration_id)
+        configuration = session.get(m.Configuration, payload.configuration_id, with_for_update=True)
         if configuration is None:
             raise HTTPException(status_code=422, detail="unknown configuration_id")
-        parent = session.get(m.Object, payload.parent_object_id)
-        child = session.get(m.Object, payload.child_object_id)
+        retirement.editable(configuration)
+        if session.get_bind().dialect.name == "sqlite":
+            # SQLite does not implement SELECT FOR UPDATE. Serialize against
+            # retirement before checking the parent/child lifecycle.
+            if session.execute(update(m.Configuration).where(
+                m.Configuration.id == configuration.id, m.Configuration.status == "active"
+            ).values(status="active")).rowcount != 1:
+                raise HTTPException(409, "配置已冻结，请刷新")
+        parent = session.get(m.Object, payload.parent_object_id, with_for_update=True)
+        child = session.get(m.Object, payload.child_object_id, with_for_update=True)
         if parent is None or child is None:
             raise HTTPException(status_code=422, detail="unknown parent or child object")
+        retirement.usable(parent)
+        retirement.usable(child)
         if payload.parent_object_id == payload.child_object_id:
             raise HTTPException(status_code=422, detail="parent and child must differ")
         if (
@@ -6908,6 +7230,7 @@ def create_v2_app(
         simulation_payload = [
             {
                 "id": run.id,
+                "evidence_kind": _simulation_evidence(run),
                 "kind": run.kind,
                 "status": run.status,
                 "solver": run.solver,
@@ -6969,6 +7292,7 @@ def create_v2_app(
                 "level": obj.level,
                 "kind": obj.kind,
                 "definition_id": obj.definition_id,
+                "configuration_id": obj.configuration_id,
                 "lifecycle_status": obj.lifecycle_status,
                 "parent_id": obj.parent_id,
                 "current_revision_id": obj.current_revision_id,

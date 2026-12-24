@@ -1363,6 +1363,84 @@ class AuditEvent(IdMixin, Base):
     )
 
 
+class MaterialSpecification(IdMixin, CreatedAtMixin, Base):
+    __tablename__ = "material_specifications"
+
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), nullable=False)
+    spec_no: Mapped[str | None] = mapped_column(String(120))
+    material: Mapped[str] = mapped_column(String(200), nullable=False)
+    grade: Mapped[str | None] = mapped_column(String(200))
+
+    __table_args__ = (
+        UniqueConstraint("project_id", "spec_no", name="uq_material_spec_no"),
+        CheckConstraint("length(trim(material)) > 0"),
+    )
+
+
+class MaterialProcess(IdMixin, CreatedAtMixin, Base):
+    __tablename__ = "material_processes"
+
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), nullable=False)
+    process_no: Mapped[str | None] = mapped_column(String(120))
+    process: Mapped[str] = mapped_column(Text, nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("project_id", "process_no", name="uq_material_process_no"),
+        CheckConstraint("length(trim(process)) > 0"),
+    )
+
+
+class MaterialBatch(IdMixin, CreatedAtMixin, Base):
+    __tablename__ = "material_batches"
+
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), nullable=False)
+    spec_id: Mapped[str] = mapped_column(ForeignKey("material_specifications.id"), nullable=False)
+    batch_no: Mapped[str] = mapped_column(String(120), nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("project_id", "spec_id", "batch_no", name="uq_material_batch"),
+        CheckConstraint("length(trim(batch_no)) > 0"),
+    )
+
+
+class MaterialRecord(IdMixin, CreatedAtMixin, Base):
+    """Immutable material-use event. A correction or withdrawal points to one prior event."""
+
+    __tablename__ = "material_records"
+
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), nullable=False)
+    object_id: Mapped[str] = mapped_column(ForeignKey("objects.id"), nullable=False)
+    revision_id: Mapped[str] = mapped_column(ForeignKey("object_revisions.id"), nullable=False)
+    spec_id: Mapped[str] = mapped_column(ForeignKey("material_specifications.id"), nullable=False)
+    process_id: Mapped[str | None] = mapped_column(ForeignKey("material_processes.id"))
+    batch_id: Mapped[str | None] = mapped_column(ForeignKey("material_batches.id"))
+    layer_order: Mapped[int | None] = mapped_column(Integer)
+    position: Mapped[str | None] = mapped_column(String(200))
+    sample_id: Mapped[str | None] = mapped_column(ForeignKey("samples.id"))
+    witness: Mapped[str | None] = mapped_column(String(200))
+    source: Mapped[str | None] = mapped_column(Text)
+    inspection_status: Mapped[str] = mapped_column(String(20), nullable=False)
+    note: Mapped[str | None] = mapped_column(Text)
+    action: Mapped[str] = mapped_column(String(20), nullable=False)
+    supersedes_id: Mapped[str | None] = mapped_column(ForeignKey("material_records.id"))
+    reason: Mapped[str | None] = mapped_column(Text)
+    actor_id: Mapped[str] = mapped_column(ForeignKey("principals.id"), nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("supersedes_id", name="uq_material_successor"),
+        CheckConstraint("layer_order IS NULL OR layer_order >= 0"),
+        CheckConstraint("inspection_status IN ('unverified','pending','received','failed')"),
+        CheckConstraint("inspection_status IN ('unverified','pending') OR "
+                        "(source IS NOT NULL AND length(trim(source)) > 0)"),
+        CheckConstraint("(action = 'add' AND supersedes_id IS NULL) OR "
+                        "(action IN ('correct','withdraw') AND supersedes_id IS NOT NULL "
+                        "AND supersedes_id <> id AND reason IS NOT NULL AND length(trim(reason)) > 0)"),
+        Index("idx_material_object_revision", "object_id", "revision_id", "created_at"),
+        Index("idx_material_batch", "batch_id"),
+        Index("idx_material_sample", "sample_id"),
+    )
+
+
 class OutboxEvent(IdMixin, Base):
     __tablename__ = "outbox_events"
 

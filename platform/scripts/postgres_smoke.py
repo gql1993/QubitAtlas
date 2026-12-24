@@ -110,7 +110,20 @@ def main() -> int:
 
     coverage = client.get("/v1/provenance/coverage")
     assert coverage.status_code == 200, coverage.text
-    assert coverage.json()["coverage"] == 1.0
+    evidence = coverage.json()
+    # A fresh database contains only placeholder drawings. The simulation
+    # above has its own evidence and cannot count as a drawing publication.
+    if seeded or not evidence["total"]:
+        assert evidence["status"] == "no_publications"
+        assert evidence["total"] == 0 and evidence["coverage"] is None
+    else:
+        assert evidence["coverage"] == 1.0
+    assert evidence["simulation_runs"]["total"] >= 1
+    assert evidence["simulation_runs"]["issues"] == []
+    dossier = client.get("/v1/objects/OBJ-Q1/dossier", params={"project_id": "PRJ-SQ01"})
+    assert dossier.status_code == 200, dossier.text
+    assert any(r["id"] == simulation.json()["id"] and r["has_snapshot"]
+               for r in dossier.json()["simulations"])
 
     print(
         json.dumps(
@@ -124,6 +137,7 @@ def main() -> int:
                 "impact_items": len(impact_items),
                 "simulation_f01_GHz": simulation.json()["result"]["f01_GHz"],
                 "coverage": coverage.json()["coverage"],
+                "simulation_count": evidence["simulation_runs"]["total"],
             },
             ensure_ascii=False,
             indent=2,

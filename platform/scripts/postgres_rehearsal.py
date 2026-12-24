@@ -4,7 +4,7 @@ Requires an empty database. Set:
 
     PLATFORM_POSTGRES_URL=postgresql+psycopg://postgres:postgres@localhost:5432/postgres
 
-The script runs Alembic 0001->0008, checks the target table set and reference
+The script runs Alembic 0001->0009, checks the target table set and reference
 rows, and verifies that the audit append-only trigger rejects an UPDATE. It is
 safe to run against a throwaway CI database, not against a populated one.
 """
@@ -23,7 +23,8 @@ from sqlalchemy.exc import DBAPIError
 
 
 PLATFORM_DIR = Path(__file__).resolve().parents[1]
-EXPECTED_TABLES = 57  # 56 target tables + alembic_version
+EXPECTED_TABLES = 61  # 60 target tables + alembic_version
+MATERIAL_TABLES = {"material_specifications", "material_processes", "material_batches", "material_records"}
 
 
 def main() -> int:
@@ -74,7 +75,8 @@ def main() -> int:
     report = {
         "ok": (
             len(tables) == EXPECTED_TABLES
-            and version == "0008_impact_override"
+            and MATERIAL_TABLES <= tables
+            and version == "0009_material_records"
             and projects == 1
             and configs == 3
             and principals == 1

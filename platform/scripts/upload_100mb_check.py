@@ -45,13 +45,16 @@ async def run() -> None:
         stored = await store.save_upload(upload)  # type: ignore[arg-type]
         elapsed = time.perf_counter() - started
         path = store.path_for(stored.sha256)
+        with path.open("rb") as stream:
+            readback = hashlib.file_digest(stream, "sha256").hexdigest()
         print(
             f"sha256={stored.sha256} bytes={stored.byte_size} "
             f"elapsed={elapsed:.2f}s stored={path.is_file()} "
-            f"expected={upload.digest.hexdigest()}"
+            f"expected={upload.digest.hexdigest()} readback={readback}"
         )
         assert stored.byte_size == 100 * 1024 * 1024
         assert stored.sha256 == upload.digest.hexdigest()
+        assert readback == stored.sha256
         assert path.is_file()
 
 

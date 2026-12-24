@@ -1,0 +1,121 @@
+#oc-root {
+  container-type: inline-size;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--ink);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+#oc-root [hidden] { display: none !important; }
+#oc-root .oc-tools, #oc-root .oc-counts, #oc-root .oc-ops, #oc-root .oc-pending {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  min-width: 0;
+}
+#oc-root h3 {
+  margin: 0 auto 0 0;
+  font-size: 14px;
+  color: var(--ink);
+}
+#oc-root select, #oc-root textarea, #oc-root button {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-width: 0;
+  font: inherit;
+}
+#oc-root select, #oc-root textarea {
+  padding: 6px 8px;
+  color: var(--ink);
+  background: white;
+  border: 1px solid #cad6e5;
+  border-radius: 6px;
+}
+#oc-root select { height: 31px; }
+#oc-root button { padding: 5px 10px; }
+#oc-root button:disabled { opacity: .55; cursor: progress; }
+#oc-root :is(button, select, textarea, input, summary):focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+#oc-root .oc-tip, #oc-root small, #oc-root .oc-pending, #oc-root .oc-counts {
+  color: var(--muted);
+  font-size: 12px;
+}
+#oc-root .oc-tip, #oc-root .oc-alert, #oc-root #oc-status { margin: 7px 0 10px; }
+#oc-root .oc-alert, #oc-root #oc-status, #oc-dialog #oc-error { color: #94510d; }
+#oc-root .oc-pending { cursor: pointer; margin-left: 6px; gap: 5px; }
+#oc-root .oc-pending input { margin: 0; width: 14px; height: 14px; accent-color: var(--blue); }
+#oc-root .oc-counts { margin: 10px 0 6px; gap: 16px; font-variant-numeric: tabular-nums; }
+#oc-root .oc-counts b, #oc-root .oc-key b { color: var(--blue); }
+#oc-root .oc-list {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  max-height: min(460px, 60vh);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+#oc-root .oc-row {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+}
+#oc-root .oc-row + .oc-row, #oc-dialog .oc-record + .oc-record { border-top: 1px solid var(--line); }
+#oc-root .oc-row:hover { background: #f7fafe; }
+#oc-root .oc-row small { display: block; margin-top: 2px; }
+#oc-root .oc-item { min-width: 0; }
+#oc-root .oc-item strong { font-size: 13px; margin-right: 5px; }
+#oc-root .oc-item small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#oc-root .oc-ops { justify-content: flex-end; }
+#oc-root .oc-ops button { padding: 4px 9px; }
+#oc-root .oc-badge {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 5px;
+  color: #526782;
+  background: #eef2f8;
+  font-size: 12px;
+  white-space: nowrap;
+}
+#oc-root [data-result="missing"] { background: #fff3dd; color: #92540b; }
+#oc-root [data-result="fail"] { background: #fcebea; color: #a33535; }
+#oc-root [data-result="pass"] { background: #e3f5ee; color: #10694b; }
+#oc-root .oc-empty { background: #f6f9fd; padding: 14px; border-radius: 7px; color: var(--muted); }
+#oc-dialog {
+  position: fixed;
+  box-sizing: border-box;
+  width: min(560px, calc(100vw - 24px));
+  max-width: none;
+  max-height: calc(100dvh - 36px);
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 18px 64px #10285436;
+  line-height: 1.6;
+  font-size: 13px;
+  overscroll-behavior: contain;
+}
+#oc-dialog::backdrop { background: #142e4f55; }
+#oc-dialog .oc-question { padding: 11px 13px; margin: 8px 0 12px; background: var(--blue-soft); border-radius: 7px; }
+#oc-dialog #oc-form { display: grid; gap: 6px; }
+#oc-dialog #oc-form :is(select,textarea) { width: 100%; margin-bottom: 5px; }
+#oc-dialog #oc-form textarea { resize: vertical; min-height: 84px; }
+#oc-dialog #oc-form .oc-tools { justify-content: space-between; }
+#oc-dialog #oc-save { padding: 7px 14px; }
+#oc-dialog .oc-log { margin-top: 12px; border-top: 1px solid var(--line); }
+#oc-dialog .oc-record { padding: 12px 0 6px; min-width: 0; }
+#oc-dialog .oc-record p { margin: 5px 0; white-space: pre-wrap; }
+#oc-dialog .oc-record summary { font-size: 12px; color: var(--blue); cursor: pointer; }
+
+@container (max-width: 500px) {
+  #oc-root .oc-row { grid-template-columns: minmax(0,1fr) auto; padding: 9px; gap: 6px; }
+  #oc-root .oc-item { grid-column: 1 / -1; }
+  #oc-root .oc-ops { grid-area: 1 / 2; }
+  #oc-root .oc-key small { display: inline; margin-left: 5px; }
+  #oc-root .oc-pending { margin-left: 0; }
+}

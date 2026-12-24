@@ -1,0 +1,111 @@
+/* SQ-01 planar electrostatics. Keep device styles and the app shell unchanged. */
+.qf-work {
+  container-type: inline-size;
+  font-variant-numeric: tabular-nums;
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0,1fr);
+}
+.qf-work .dv-header h1 { flex-wrap: wrap; }
+.qf-body, .qf-panels, .qf-side, #qf-output, #qf-form, .qf-group, #qf-draft, #qf-delivery {
+  display: grid; align-content: start; align-items: start; gap: 12px;
+  grid-template-columns: minmax(0,1fr);
+}
+.qf-body { grid-template-columns: 294px minmax(0,1fr); }
+.qf-panels { grid-template-columns: minmax(0, 1.35fr) minmax(335px, 1fr); }
+.qf-note { color: var(--muted); font-size: 11px; line-height: 1.65; }
+.qf-work .dv-bar { gap: 6px; }
+#qf-label { float: right; color: var(--muted); font-size: 11px; }
+#qf-setup summary { font-size: 14px; }
+#qf-form { gap: 14px; padding-top: 12px; }
+#qf-form fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.qf-group, #qf-draft, #qf-delivery { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px 10px; }
+.qf-group > :not(label), .qf-group > label:first-of-type, #qf-draft > :not(label),
+#qf-delivery > :not(label), #qf-delivery > label:first-child { grid-column: 1/-1; }
+.qf-group:nth-child(2) > label:first-of-type { grid-column: auto; }
+.qf-group + .qf-group { padding-top: 12px; border-top: 1px solid var(--line); }
+.qf-group label { display: grid; gap: 4px; font-size: 11px; }
+.qf-group > b { font-size: 13px; }
+#qf-form input, #qf-form select {
+  background: #fff; padding: 5px 7px; width: 100%; height: 32px;
+  color: var(--ink); border-radius: 6px; font-size: 12px; border: 1px solid #cbd7e7;
+}
+#qf-form input:invalid { border-color: var(--red); }
+#qf-form .dv-actions { grid-column: 1/-1; }
+#qf-submit { flex: 1; }
+.qf-summary { margin-bottom: 8px; }
+#qf-state { color: var(--muted); }
+#qf-check { color: var(--orange); padding: 2px 8px; background: #fff5e4; border-radius: 5px; font-size: 11px; }
+#qf-state:not([data-state=done]) { background: var(--paper); padding: 16px; border-radius: 10px; }
+#qf-state[data-state=running] { color: var(--blue); }
+#qf-state[data-state=error] { color: var(--red); background: #fff1ee; }
+#qf-stats {
+  display: grid; grid-template-columns: repeat(4,minmax(0,1fr));
+  border-radius: 11px; background: var(--navy); color: #c3d4e7;
+}
+#qf-stats > div { margin: 12px 0; padding: 0 15px; border-left: 1px solid #374b69; }
+#qf-stats > div:first-child { border: 0; }
+#qf-stats b { display: block; color: white; font-size: clamp(17px,1.55cqi,22px); line-height: 1.5; }
+#qf-stats small { color: #c3d4e7; margin: 0; }
+.qf-delta { font-size: 11px; color: #85e4d8; }
+.qf-changes { padding: 8px 12px; border-radius: 7px; background: var(--blue-soft); }
+.qf-change-list { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 5px 0; }
+.qf-field > .dv-bar + .dv-bar { margin-top: 8px; color: var(--muted); }
+.qf-pick { display: flex; gap: 2px; background: #eff3fa; border-radius: 7px; padding: 3px; }
+#dv-field .qf-pick button { padding: 4px 11px; border: 0; border-radius: 5px; background: transparent; }
+#dv-field .qf-pick button[aria-pressed="true"] { background: var(--blue); color: white; }
+#dv-field .qf-pick button[aria-pressed="false"]:hover { background: white; }
+.qf-contour { position: relative; margin: 14px 0 8px; padding-left: 44px; }
+.qf-square { position: relative; aspect-ratio: 1; }
+#qf-canvas { cursor: crosshair; display: block; width: 100%; border-radius: 4px; }
+.qf-crosshair {
+  pointer-events: none; position: absolute; transform: translate(-50%, -50%);
+  box-shadow: 0 0 0 1px #122339; border: 2px solid white; border-radius: 50%; width: 11px; height: 11px;
+}
+#qf-xaxis, #qf-yaxis, #qf-scale {
+  display: flex; justify-content: space-between; color: var(--muted); font-size: 11px;
+}
+#qf-xaxis { height: 22px; padding-top: 3px; }
+#qf-yaxis { position: absolute; left: 0; top: 0; width: 39px; bottom: 22px; flex-direction: column-reverse; text-align: right; }
+#qf-gradient { margin-top: 6px; height: 8px; border-radius: 3px; }
+#qf-scale { margin-top: 3px; }
+#qf-probe { background: #f3f7fc; margin: 12px 0; padding: 10px; border-radius: 8px; }
+#qf-pin { padding: 3px 7px; font-size: 11px; }
+#qf-reading { color: #135d83; font-weight: 600; margin: 4px 0; }
+#qf-readback { margin-top: 6px; }
+.qf-table { width: 100%; table-layout: fixed; border-collapse: collapse; margin: 9px 0; }
+.qf-table tr > * { text-align: right; padding: 7px 6px; border-bottom: 1px solid var(--line); font-size: 12px; }
+.qf-table tr > :first-child { text-align: left; width: 46px; }
+.qf-table .qf-diag { color: #135d83; font-weight: 700; }
+.qf-table .qf-excited { background: var(--blue-soft); }
+#dv-field .qf-table button { padding: 3px 7px; font-size: 11px; }
+#dv-field .qf-table .qf-excited button { color: white; background: var(--blue); border-color: var(--blue); }
+.qf-pair { display: flex; gap: 10px; justify-content: space-between; padding: 3px 0; color: var(--muted); }
+.qf-pair b { color: var(--ink); text-align: right; }
+#qf-links, #qf-mesh, #qf-design, #qf-mesh details, #qf-energy .qf-note + .qf-pair { margin-top: 8px; }
+.qf-formula { padding: 8px 10px; margin: 8px 0; background: #ebf7f5; color: #175f61; border-radius: 7px; }
+.qf-formula b { font-size: 15px; }
+#qf-handoff { margin-top: 4px; }
+.qf-warn { color: #82521f; background: #fff5e4; border: 1px solid #ecddbe; border-radius: 8px; padding: 10px 14px; }
+.qf-warn > div + div { margin-top: 4px; }
+#qf-audit-detail code { white-space: normal; overflow-wrap: anywhere; font-size: 11px; }
+@container (max-width: 1019px) {
+  .qf-body { grid-template-columns: minmax(0,1fr); }
+  #qf-form { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .qf-group + .qf-group { padding: 0; border: 0; }
+}
+@container (max-width: 730px) {
+  #qf-form, .qf-panels { grid-template-columns: minmax(0,1fr); }
+  .qf-group + .qf-group { padding-top: 12px; border-top: 1px solid var(--line); }
+  #qf-stats { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  #qf-stats > div:nth-child(odd) { border: 0; }
+  #qf-stats > div { margin: 8px 0; padding: 0 10px; }
+  .qf-work .panel { padding: 12px; }
+  #qf-stats b { font-size: 16px; }
+}
+@container (max-width: 365px) {
+  #qf-stats b { font-size: 14px; }
+  .qf-table tr > * { padding: 7px 3px; font-size: 11px; }
+  #qf-scale { font-size: 10px; }
+  .qf-work .dv-header h1 { font-size: 18px; }
+}

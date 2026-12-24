@@ -67,6 +67,16 @@ def test_transmon_run_is_persisted_with_snapshot(tmp_path):
         assert len(snapshots) == 1
         assert snapshots[0].sha256 == run["input_sha256"]
 
+    before = client.get("/v1/provenance/coverage").json()
+    assert before["coverage"] is None
+    assert before["simulation_runs"]["total"] == 1
+    assert before["simulation_runs"]["issues"] == []
+    with client.app.state.sessions() as session:
+        session.delete(session.get(RunInputSnapshot, snapshots[0].id))
+        session.commit()
+    after = client.get("/v1/provenance/coverage").json()
+    assert after["simulation_runs"]["issues"] == [{"run_id": run["id"], "missing": ["input_snapshot"]}]
+
 
 def test_rabi_run_and_invalid_parameters(tmp_path):
     client = _client(tmp_path)

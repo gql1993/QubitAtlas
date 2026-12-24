@@ -1,0 +1,88 @@
+/* Revision-bound links and PDF sheet reader */
+#sheet-index { margin-bottom: 18px; color: var(--ink); font-size: 12px; }
+#sheet-index .panel-head, .sheet-nav, .sheet-heading, .sheet-links {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+}
+#sheet-index .panel-head { justify-content: flex-start; }
+#sheet-index .muted { overflow-wrap: anywhere; }
+#sheet-filter, #sheet-page {
+  min-width: 0; max-width: 100%; padding: 7px 9px;
+  font: inherit; border: 1px solid #cbd8e8; border-radius: 7px;
+  background: white; color: var(--ink);
+}
+#sheet-filter { width: 235px; margin-left: auto; }
+.sheet-grid { display: grid; gap: 7px; grid-template-columns: repeat(auto-fit, minmax(188px, 1fr)); }
+.sheet-link:not([hidden]) {
+  display: flex; gap: 8px; align-items: center;
+  border: 1px solid var(--line); border-radius: 7px; padding: 5px 9px;
+  line-height: 1.55; text-decoration: none; color: #1e4d83; font-size: 12px;
+}
+.sheet-grid .sheet-link { padding: 7px 10px; }
+.sheet-link b {
+  font: 600 11px/24px ui-monospace, monospace;
+  min-width: 24px; text-align: center; background: var(--blue-soft);
+  border-radius: 5px; color: var(--blue);
+}
+.sheet-link:hover, .sheet-link[aria-current] { border-color: #8eaed7; background: #f5f9ff; }
+.sheet-link[aria-current] b { background: var(--blue); color: white; }
+.sheet-link small { display: block; font: 10.5px/1.6 ui-monospace, monospace; color: var(--muted); }
+.sheet-alerts { margin-top: 10px; font-size: 11.5px; color: var(--orange); }
+.sheet-alerts summary, .sheet-dwg summary { cursor: pointer; }
+.sheet-links { margin: 12px 0; gap: 6px; }
+.sheet-links strong { margin-right: 3px; font-size: 12px; }
+.sheet-links button { padding: 6px 8px; line-height: 1.45; text-align: left; }
+.sheet-links button small { color: var(--muted); margin-left: 4px; }
+.sheet-links button:hover { border-color: #8eaed7; }
+.sheet-download {
+  color: var(--blue); background: transparent;
+  border: none; margin-left: 5px; padding: 1px 5px;
+}
+#sheet-reader, #trace, #drawing-detail, #recipe-detail { scroll-margin-top: 12px; overflow-wrap: anywhere; }
+#sheet-reader { margin: 13px 0; }
+.sheet-nav { padding-bottom: 10px; }
+.sheet-nav a, .sheet-links a:not(.sheet-link), #drawing-detail .drawing-preview a { color: var(--blue); }
+.sheet-nav a { margin-left: auto; }
+.sheet-nav button { padding: 6px 10px; }
+.sheet-nav button:disabled { opacity: .46; cursor: not-allowed; }
+#sheet-reader .drawing-preview { margin: 0; }
+#sheet-reader .drawing-preview a { cursor: zoom-in; }
+.sheet-spread {
+  display: grid; align-items: start; gap: 14px;
+  grid-template-columns: minmax(0, 1.9fr) minmax(275px, 1fr);
+}
+.sheet-facts {
+  padding: 12px; color: var(--ink);
+  background: #f8fafd; border: 1px solid var(--line); border-radius: 8px;
+}
+.sheet-notes { font-size: 11.5px; color: #52657d; margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--line); }
+.sheet-notes summary { color: var(--orange); font-weight: 600; cursor: pointer; }
+.sheet-notes p:last-child { margin-bottom: 0; }
+.sheet-targets { display: grid; grid-template-columns: 1.45fr 1fr; gap: 18px; }
+.sheet-heading { justify-content: space-between; }
+#sheet-info h2 { margin: 7px 0 5px; font-size: 15px; }
+#sheet-info h3 { margin-top: 10px; }
+#sheet-info .sheet-links { margin: 4px 0 9px; }
+#sheet-info .sheet-links button { font-size: 11px; padding: 5px 7px; }
+.sheet-dwg dl { display: grid; grid-template-columns: auto 1fr; margin: 7px 0; max-height: 365px; overflow: auto; }
+.sheet-dwg dt, .sheet-dwg dd { padding: 4px 8px; margin: 0; border-top: 1px solid var(--line); }
+.sheet-dwg dt { background: #f7f9fc; font-family: ui-monospace, monospace; color: var(--muted); }
+.sheet-dwg dd { white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (min-width: 901px) and (max-width: 1110px), (max-width: 730px) {
+  .sheet-spread, .sheet-targets { grid-template-columns: minmax(0, 1fr); }
+  .sheet-targets { gap: 0; }
+}
+@media (max-width: 640px) {
+  #sheet-filter { width: 100%; }
+  .sheet-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sheet-grid .sheet-link { padding: 6px; gap: 4px; font-size: 11px; overflow-wrap: anywhere; }
+  .sheet-grid small { font-size: 9px; }
+  .sheet-grid .sheet-link b { min-width: 18px; font-size: 10px; }
+  #view-drawings .drawing-gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); max-height: 216px; }
+  #view-drawings .drawing-card { min-width: 0; overflow-wrap: anywhere; }
+  #view-drawings .gallery-head { flex-wrap: wrap; gap: 4px; }
+  #drawing-detail .row, #trace .row, #recipe-detail .row { flex-wrap: wrap; gap: 2px 6px; }
+  #drawing-detail .row > *, #trace .row > *, #recipe-detail .row > * { min-width: 0; }
+  #sheet-page { flex: 1; }
+  .sheet-nav { column-gap: 5px; }
+  .sheet-nav a { flex-basis: 100%; text-align: right; }
+}

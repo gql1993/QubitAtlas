@@ -1,0 +1,3 @@
+# Optional offline decoder for the known SQ-01 DWG files.
+-r requirements.txt
+ezdwg==0.24.0

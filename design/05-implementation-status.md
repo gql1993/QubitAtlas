@@ -1,5 +1,7 @@
 # QubitAtlas｜实施状态与验收证据
 
+> 本页保留 2026-12-12 的历史快照。新版场求解、试验 GDS、测次及本机发布记录的核对见[2026-12-13 工程待办与验收核对](06-sq01-engineering-gaps.md)。
+
 **对应设计：** 《系统架构设计 V0.2》第 13 章验收要求映射  
 **实现位置：** `platform/app/v2/`、`platform/static/v2/`、`platform/migrations/`  
 **更新日期：** 2026-12-12

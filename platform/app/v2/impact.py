@@ -191,6 +191,7 @@ def calculate_impact(
 
         edges = session.scalars(
             select(m.DependencyEdge).where(
+                m.DependencyEdge.project_id == change.project_id,
                 m.DependencyEdge.source_type == node_type,
                 m.DependencyEdge.source_id == node_id,
                 m.DependencyEdge.status == "active",
@@ -229,7 +230,11 @@ def calculate_impact(
                 continue
             best_path[target] = new_path
 
-            if edge.target_type in TRAVERSABLE_TARGET_TYPES:
+            # Only traverse the new extraction path. Normal computation results
+            # remain leaves, otherwise calibration feedback can form cycles.
+            if (edge.target_type in TRAVERSABLE_TARGET_TYPES
+                    or edge.target_type == "simulation_run" and edge.target_id.startswith("FLD-")
+                    or edge.target_type == "parameter_value" and edge.id.startswith("CAP-FLD-")):
                 next_fields = _next_fields(edge.target_type, target_outputs, scope)
                 if next_fields:
                     queue.append((target, next_fields, new_path))

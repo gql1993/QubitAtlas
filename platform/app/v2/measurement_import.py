@@ -31,6 +31,7 @@ import csv
 import io
 import math
 import random
+import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -46,6 +47,33 @@ from . import models as m
 
 SYSTEM_USER = "USR-SYSTEM"
 SYNTHETIC_NOTE = "SYNTHETIC DEMO DATA — not a real SQ-01 measurement."
+
+
+def demo_label(text: str) -> bool:
+    """Keep instrument names such as demodulated.csv distinct from demo.csv."""
+    return bool(re.search(r"synthetic|(?<![a-z])demo(?![a-z])|合成|演示|样例", text, re.I))
+
+
+def demo_measurement(run, path) -> bool:
+    # Older multipart imports stored the CSV unchanged without copying comment
+    # metadata to run.notes. Exclude their labelled fixtures from the model too.
+    if demo_label((run.notes or "") + " " + run.filename):
+        return True
+    if not run.filename.lower().endswith(".csv"):
+        return False
+    try:
+        with path.open("rb") as stream:
+            for line in stream.read(8 * 1024 * 1024).decode("utf-8-sig", errors="ignore").splitlines():
+                if not line.lstrip().startswith("#"):
+                    continue
+                key, _, value = line.lstrip()[1:].partition("=")
+                if key.strip().lower() == "synthetic" and value.strip().lower() not in {"false", "0", "no"}:
+                    return True
+                if key.strip().lower() == "notes" and demo_label(value):
+                    return True
+    except OSError:
+        return True
+    return False
 
 
 @dataclass(frozen=True)
@@ -194,6 +222,9 @@ def import_measurement(
     object_id: str | None = None,
     sample_object_id: str | None = None,
     notes: str | None = None,
+    actor_id: str = SYSTEM_USER,
+    simulation_run_id: str | None = None,
+    commit: bool = True,
 ) -> m.MeasurementRun:
     metadata = parsed.metadata
     object_id = (object_id or metadata.get("object_id", "")).strip()
@@ -289,7 +320,8 @@ def import_measurement(
         filename=upload.filename,
         notes=notes_value,
         status="recorded",
-        created_by=SYSTEM_USER,
+        simulation_run_id=simulation_run_id,
+        created_by=actor_id,
     )
     session.add(measurement)
     session.flush()
@@ -314,13 +346,13 @@ def import_measurement(
             owner_id=measurement.id,
             role="raw",
             filename=upload.filename,
-            created_by=SYSTEM_USER,
+            created_by=actor_id,
         )
     )
     session.add(
         m.AuditEvent(
             id="EVT-" + uuid4().hex[:12],
-            actor_id=SYSTEM_USER,
+            actor_id=actor_id,
             action="import_measurement",
             entity_type="measurement_run",
             entity_id=measurement.id,
@@ -328,6 +360,9 @@ def import_measurement(
             reason="synthetic demo import" if parsed.synthetic else "file import",
         )
     )
-    session.commit()
-    session.refresh(measurement)
+    if commit:
+        session.commit()
+        session.refresh(measurement)
+    else:
+        session.flush()
     return measurement

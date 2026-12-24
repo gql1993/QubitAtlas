@@ -960,5 +960,14 @@ def downgrade() -> None:
     # 0001 created an empty target schema; this revision filled it. Emptying
     # the target tables is the inverse of the backfill. A subsequent downgrade
     # of 0001 drops the target tables and restores legacy_*.
+    existing = _tables(bind)
+    # The current bootstrap metadata includes tables added by 0009, but its
+    # downgrade already removed them. Never silence a missing original table.
+    later = {"material_records", "material_batches", "material_processes", "material_specifications"}
+    for name in later & existing:
+        if bind.execute(select(m.Base.metadata.tables[name].c.id).limit(1)).first():
+            raise RuntimeError("Refusing to discard material data during legacy downgrade")
     for table in reversed(m.Base.metadata.sorted_tables):
+        if table.name in later:
+            continue
         bind.execute(table.delete())

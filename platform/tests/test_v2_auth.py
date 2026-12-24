@@ -215,7 +215,7 @@ def test_provenance_coverage_requires_reviewer(tmp_path, monkeypatch):
             "/v1/provenance/coverage", headers=_headers(token)
         )
         assert response.status_code == 200, response.text
-        assert response.json()["coverage"] == 1.0
+        assert response.json()["coverage"] is None
 
 
 def test_tool_registration_requires_admin(tmp_path, monkeypatch):

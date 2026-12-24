@@ -19,6 +19,10 @@ from pathlib import Path
 
 PLATFORM_DIR = Path(__file__).resolve().parents[1]
 REPO_DIR = PLATFORM_DIR.parent
+E2E_SCRIPTS = (
+    "e2e_ui_smoke.py", "e2e_spectroscopy.py", "e2e_design.py", "e2e_field.py",
+    "e2e_field_review.py", "e2e_studies.py", "e2e_rabi_archive.py", "e2e_retirement.py",
+)
 
 
 def _run(
@@ -83,15 +87,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.skip_e2e:
         print("\n==> browser E2E: skipped")
     else:
-        results.append(
-            (
-                "browser E2E",
-                _run(
-                    "browser E2E",
-                    [sys.executable, "scripts/e2e_ui_smoke.py"],
-                ),
-            )
-        )
+        for script in E2E_SCRIPTS:
+            name = f"browser E2E {script}"
+            results.append((name, _run(name, [sys.executable, "-X", "utf8", "scripts/" + script])))
 
     if args.postgres:
         results.append(

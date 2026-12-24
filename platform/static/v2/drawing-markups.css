@@ -1,0 +1,33 @@
+#dm-dialog{width:min(1460px,97vw);max-width:98vw;max-height:97dvh;border:0;padding:0;border-radius:12px;color:#193856;box-shadow:0 25px 95px #0b274d66;font-size:13px}
+#dm-dialog::backdrop{background:#0c243fd4}
+#dm-dialog header{background:#112c49;color:white;display:flex;align-items:center;gap:9px;padding:13px 18px}
+#dm-dialog header div{flex:1;overflow-wrap:anywhere}
+#dm-dialog header button{background:#224160;border-color:#456583;color:white}
+#dm-dialog small{display:block;color:#516983;line-height:1.5;font-size:12px;overflow-wrap:anywhere}
+#dm-dialog header small{color:#cfdeee;margin-top:2px}
+.dm-main{display:grid;grid-template-columns:minmax(0,1fr) 318px;height:min(81dvh,1030px)}
+#dm-area{min-width:0;background:#e2eaf3;overflow:auto;padding:16px}
+#dm-canvas{position:relative;margin:auto;touch-action:none;user-select:none;cursor:crosshair;background:#fff;box-shadow:0 1px 8px #24415e1a}
+#dm-canvas.dm-large{width:max(1600px,165%)}
+#dm-image{display:block;width:100%;height:auto}
+.dm-box{position:absolute;box-sizing:border-box;border:2px solid #d63223;background:#fe372816;pointer-events:none}
+.dm-box b{position:absolute;background:#c72d1f;color:white;font-size:12px;top:-2px;left:-2px;min-width:17px;line-height:17px;text-align:center}
+#dm-draft{border:2px dashed #1264d4;background:#2f7df831;box-shadow:0 0 0 1px #ffffff94}
+#dm-dialog aside{overflow:auto;padding:19px;background:white;display:flex;flex-direction:column;gap:10px}
+#dm-dialog label{font-weight:600;font-size:14px}
+#dm-note{padding:9px;font:inherit;border:1px solid #bdcfe2;border-radius:7px;resize:vertical;min-height:76px}
+.dm-actions{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#dm-save{flex:1}
+#dm-status{font-size:12px;line-height:1.6;background:#f1f6fc;padding:10px;border-radius:6px}
+#dm-notes{flex:1;min-height:90px;overflow:auto}
+#dm-notes button{display:flex;align-items:start;gap:9px;text-align:left;width:100%;margin-bottom:5px;overflow-wrap:anywhere;padding:10px 8px;color:#17395e}
+#dm-notes b{background:#ffeee8;color:#a62a15;min-width:22px;text-align:center;border-radius:4px}
+#dm-notes small{margin-top:4px}
+#dm-dialog .dm-focus{background:#fff0d857;border-color:#d7480e;outline:2px solid #ff993047;outline-offset:1px}
+@media(max-width:780px){
+  .dm-main{display:block;height:auto}
+  #dm-dialog header{padding:8px}
+  #dm-area{max-height:52dvh;padding:8px}
+  #dm-dialog aside{padding:12px}
+  #dm-notes{flex-basis:auto;max-height:280px}
+}

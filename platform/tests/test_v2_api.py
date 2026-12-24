@@ -482,6 +482,16 @@ def test_drawing_lifecycle_upload_change_review_and_release(tmp_path):
         for item in coverage_body["items"]
     )
 
+    # A missing or changed file is a traceability defect even while the DB
+    # still has all of the metadata and links for that release.
+    pdf = client.app.state.storage.path_for(published_body["pdf_artifact_sha"])
+    original = pdf.read_bytes()
+    pdf.write_bytes(b"unexpected file")
+    damaged = client.get("/v1/provenance/coverage").json()
+    assert damaged["coverage"] == 0 and damaged["missing"] == 1
+    assert "pdf_file" in damaged["items"][0]["missing"]
+    pdf.write_bytes(original)
+
     withdrawn = client.post(
         f"/v1/drawing-releases/{release_body['id']}/withdraw",
         json={"note": "发布后发现单位错误"},
@@ -495,7 +505,8 @@ def test_drawing_lifecycle_upload_change_review_and_release(tmp_path):
 
     coverage_after = client.get("/v1/provenance/coverage").json()
     assert coverage_after["total"] == 0
-    assert coverage_after["coverage"] == 1.0
+    assert coverage_after["coverage"] is None
+    assert coverage_after["status"] == "no_publications"
 
     detail = client.get(f"/v1/drawings/{drawing_id}")
     assert detail.status_code == 200

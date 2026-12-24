@@ -1,0 +1,101 @@
+#view-rabi {
+  --rb-fit: #235ab4;
+  --rb-measure: #1b293e;
+  --rb-res: #b36721;
+  --rb-model: #16796a;
+  font-size: 12px;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+}
+#view-rabi [hidden] { display: none; }
+#view-rabi button:disabled { cursor: not-allowed; opacity: .53; }
+#view-rabi h1 { font-size: 20px; margin: 2px 0 0; }
+#view-rabi a { color: var(--blue); text-decoration: none; }
+#view-rabi a:hover { text-decoration: underline; }
+#view-rabi p, .rb-note { color: #536782; margin: 8px 0; font-size: 11.5px; }
+#view-rabi p.notice { color: var(--red); }
+#view-rabi .panel-head { flex-wrap: wrap; }
+#view-rabi .panel-head button { padding: 3px 8px; }
+#view-rabi .field { gap: 4px; color: #485e78; min-width: 0; }
+#view-rabi input { min-width: 0; }
+#view-rabi input:disabled { background: #f3f6fa; }
+#view-rabi .field input[type=file] { font-size: 11px; padding: 5px; }
+#view-rabi ::file-selector-button { padding: 5px 8px; cursor: pointer; background: var(--blue-soft); color: var(--blue); border: 0; border-radius: 5px; }
+#view-rabi form { margin: 10px 0; }
+#view-rabi details { margin-top: 8px; }
+#view-rabi summary { font-weight: 600; color: #294366; cursor: pointer; }
+#view-rabi code { font: 11px/1.6 Consolas, monospace; overflow-wrap: anywhere; }
+#view-rabi table { width: 100%; border-collapse: collapse; white-space: nowrap; text-align: right; }
+#view-rabi th { position: sticky; top: 0; background: #f4f8fe; color: #294366; font-weight: 500; }
+#view-rabi th, #view-rabi td { padding: 5px 10px; border-bottom: 1px solid var(--line); }
+#view-rabi th:first-child, #view-rabi td:first-child { text-align: left; }
+#view-rabi tr:hover { background: #f9fbfe; }
+.rb-head, .rb-actions, .rb-modes { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.rb-head { justify-content: space-between; margin-bottom: 14px; }
+.rb-modes { border: 1px solid #cbd7e7; padding: 3px; border-radius: 9px; gap: 2px; background: #fff; }
+.rb-modes button { border: none; padding: 7px 14px; color: #536782; font-weight: 600; }
+.rb-modes [aria-pressed=true] { background: var(--blue-soft); color: #1b549f; }
+.rb-grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr) minmax(320px, 30%); margin-bottom: 16px; align-items: start; }
+.rb-side { display: grid; min-width: 0; gap: 14px; }
+.rb-fields { display: grid; gap: 10px; grid-template-columns: repeat(2, 1fr); margin-bottom: 10px; }
+.rb-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: #f6f9fe; border-radius: 8px; padding: 12px 2px; margin: 14px 0; }
+.rb-stats > div { padding: 0 16px; }
+.rb-stats > div + div { border-left: 1px solid var(--line); }
+.rb-stats strong { display: block; font: 600 20px/1.6 Consolas, monospace; }
+.rb-stats small { font-size: 11px; color: #536782; }
+.rb-scroll { margin-top: 10px; max-height: 330px; overflow: auto; }
+.rb-dot::before, .rb-line::before { display: inline-block; content: ''; vertical-align: middle; margin-right: 5px; }
+.rb-dot::before { width: 7px; height: 7px; border-radius: 50%; background: var(--rb-measure); }
+.rb-line::before { width: 16px; height: 2px; background: var(--rb-fit); }
+.rb-res::before { background: var(--rb-res); }
+.rb-model::before { background: var(--rb-model); }
+#rb-selector { font-size: 11px; color: #536782; }
+#rb-slice { padding: 6px 10px; color: var(--ink); border: 1px solid #cbd7e7; border-radius: 6px; }
+#rb-legend { font-size: 11px; gap: 6px 16px; margin: 14px 0 0; }
+#rb-chart { overflow-x: auto; }
+#rb-chart svg { display: block; font: 11px "Microsoft YaHei UI", sans-serif; fill: #536782; cursor: crosshair; }
+#rb-cursor { color: #354a66; font: 11.5px/1.6 Consolas, monospace; }
+#rb-source, #rb-import, #rb-validation, #rb-error, #rb-title { overflow-wrap: anywhere; }
+#rb-import > .field { margin-top: 10px; }
+#rb-archive {padding-top:9px; border-top:1px solid #d5e0ed; min-width:0;}
+#rb-arc-history {max-height:330px; overflow:auto; padding:0 5px 0 0;}
+#rb-arc-history details {border:1px solid #d5e0ed; border-radius:6px; padding:6px 8px;}
+#rb-arc-history details details {border:0; padding:0;}
+#rb-arc-staged {padding:8px 10px; color:#375881; background:#edf5ff; border-radius:6px;}
+#rb-archive fieldset {border:0; padding:0; margin:0; min-width:0;}
+#rb-arc-conditions, #rb-arc-a, #rb-arc-extra {
+  display:grid; grid-template-columns:minmax(0,1fr); gap:8px; margin-top:10px;
+}
+#rb-archive input, #rb-archive select {width:100%; max-width:100%; min-width:0; font-size:12px;}
+#rb-archive code {white-space:pre-wrap; word-break:break-all;}
+#rb-freeze-form { display: flex; align-items: end; gap: 10px; }
+#rb-freeze-form button { flex-shrink: 0; padding: 7px 12px; }
+#rb-model-status { margin-left: 6px; }
+#rb-validation { margin-bottom: 16px; }
+#rb-timing { display: grid; grid-template-columns: 68px minmax(0, 1fr); margin-top: 12px; }
+.rb-instruments { display: grid; line-height: 29px; }
+.rb-waveforms { position: relative; }
+.rb-waveforms svg { width: 100%; height: 116px; display: block; }
+.rb-waveforms path { vector-effect: non-scaling-stroke; }
+.rb-waveforms span { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; }
+.rb-waveforms span:nth-of-type(1) { left: 23%; top: 44px; }
+.rb-waveforms span:nth-of-type(2) { left: 63%; top: 73px; }
+.rb-waveforms span:nth-of-type(3) { left: 65%; top: 102px; }
+.rb-waveforms span:nth-of-type(4) { left: 88%; top: 70px; }
+#view-rabi #rb-device { margin: 0; }
+#rb-device-info { margin-top: 8px; }
+@media (max-width: 1000px) {
+  .rb-grid { grid-template-columns: 1fr; }
+  .rb-side { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rb-side #rb-import:not([hidden]) { grid-column: 1/-1; }
+  .rb-side:has(#rb-import:not([hidden])) { grid-template-columns: 1fr; }
+}
+@media (max-width: 650px) {
+  .rb-side { grid-template-columns: 1fr; }
+  .rb-modes button { padding: 7px; }
+  .rb-stats { grid-template-columns: 1fr; padding: 8px 0; gap: 3px; }
+  .rb-stats > div { display: flex; padding: 0 10px; gap: 4px; justify-content: space-between; align-items: baseline; flex-wrap: wrap; }
+  .rb-stats > div + div { border: none; }
+  .rb-stats strong { font-size: 16px; }
+  #rb-timing { font-size: 10px; grid-template-columns: 57px minmax(0, 1fr); }
+}
